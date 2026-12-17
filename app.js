@@ -368,6 +368,16 @@ function viewSettings() {
     </section>
 
     <section class="card">
+      <div style="font-weight:600">Bildirimler</div>
+      <div class="note-box">Günde bir kez kontrol edilir; bakımı gelmiş ya da gecikmiş müşteri varsa bildirim gelir. Kontrol telefonda yapılır, hiçbir bilgi dışarı gönderilmez.</div>
+      <div class="note-box" id="notifStatus">Kontrol ediliyor…</div>
+      ${META.notify
+        ? `<button class="btn outline" data-act="notifTest">Deneme bildirimi gönder</button>
+           <button class="btn danger" data-act="notifOff">Bildirimleri kapat</button>`
+        : `<button class="btn primary" data-act="notifOn">Bildirimleri aç</button>`}
+    </section>
+
+    <section class="card">
       <form id="tform">
         <label class="field">Hatırlatma mesajı
           <textarea name="template" rows="4">${esc(META.template || DEFAULT_TEMPLATE)}</textarea></label>
@@ -398,7 +408,7 @@ function render() {
   $app.innerHTML = html;
   if (h !== '') window.scrollTo(0, 0);
   if (p[0] === 's') updateNext();
-  if (p[0] === 'settings') showPersist();
+  if (p[0] === 'settings') { showPersist(); showNotif(); }
 }
 function go(hash) {
   if (location.hash === hash || (hash === '#' && !location.hash)) render();
@@ -432,6 +442,69 @@ async function showPersist() {
   el.innerHTML = ok
     ? '<span class="ok">Kalıcı depolama açık: telefon yer açmak için verileri silmez.</span>'
     : '<span class="warn">Kalıcı depolama verilmedi. Uygulamayı ana ekrana yükle ve düzenli yedek al.</span>';
+}
+
+/* ================= Bildirimler ================= */
+const SYNC_TAG = 'bakim-kontrol';
+
+async function swReg() {
+  if (!('serviceWorker' in navigator)) return null;
+  return navigator.serviceWorker.ready;
+}
+
+async function registerPeriodic() {
+  const reg = await swReg();
+  if (!reg || !('periodicSync' in reg)) return false;
+  try {
+    const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
+    if (st.state !== 'granted') return false;
+    await reg.periodicSync.register(SYNC_TAG, { minInterval: 12 * 60 * 60 * 1000 });
+    return true;
+  } catch { return false; }
+}
+
+async function periodicActive() {
+  const reg = await swReg();
+  if (!reg || !('periodicSync' in reg)) return false;
+  try { return (await reg.periodicSync.getTags()).includes(SYNC_TAG); } catch { return false; }
+}
+
+async function enableNotif() {
+  if (!('Notification' in window)) { toast('Bu telefon bildirimleri desteklemiyor'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Bildirim izni verilmedi'); return; }
+  await setMeta('notify', true);
+  await load();
+  const ok = await registerPeriodic();
+  toast(ok ? 'Bildirimler açıldı' : 'İzin verildi, ama arka plan kontrolü açılamadı');
+  render();
+}
+
+async function disableNotif() {
+  await setMeta('notify', false);
+  const reg = await swReg();
+  if (reg && 'periodicSync' in reg) { try { await reg.periodicSync.unregister(SYNC_TAG); } catch { /* yok */ } }
+  await load();
+  toast('Bildirimler kapatıldı');
+  render();
+}
+
+async function testNotif() {
+  const reg = await swReg();
+  if (!reg || !reg.active) { toast('Uygulama henüz hazır değil, tekrar dene'); return; }
+  reg.active.postMessage('test-bildirim');
+}
+
+async function showNotif() {
+  const el = document.getElementById('notifStatus');
+  if (!el) return;
+  if (!('Notification' in window)) { el.innerHTML = '<span class="warn">Bu tarayıcı bildirim desteklemiyor.</span>'; return; }
+  if (!META.notify) { el.textContent = 'Bildirimler kapalı.'; return; }
+  if (Notification.permission !== 'granted') { el.innerHTML = '<span class="warn">Bildirim izni kapalı. Telefon ayarlarından bu uygulamaya bildirim izni ver.</span>'; return; }
+  const active = (await periodicActive()) || (await registerPeriodic());
+  el.innerHTML = active
+    ? '<span class="ok">Bildirimler açık. Günlük kontrol çalışıyor.</span>'
+    : '<span class="warn">İzin var ama günlük kontrol çalışmıyor. Uygulamayı Chrome menüsünden “Uygulamayı yükle” ile kurup ana ekrandaki simgeden aç.</span>';
 }
 
 /* ================= İşlemler ================= */
@@ -566,6 +639,9 @@ document.addEventListener('click', e => {
   } else if (a === 'delCustomer') deleteCustomer(el.dataset.id).catch(fail);
   else if (a === 'delService') deleteService(el.dataset.id, el.dataset.cid).catch(fail);
   else if (a === 'export') exportBackup().catch(fail);
+  else if (a === 'notifOn') enableNotif().catch(fail);
+  else if (a === 'notifOff') disableNotif().catch(fail);
+  else if (a === 'notifTest') testNotif().catch(fail);
 });
 
 document.addEventListener('submit', e => {
@@ -607,5 +683,10 @@ function fail(err) {
   } catch (err) {
     $app.innerHTML = `<main class="content"><div class="empty">Veritabanı açılamadı: ${esc(err && err.message)}</div></main>`;
   }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    try {
+      await navigator.serviceWorker.register('sw.js');
+      if (META.notify && Notification.permission === 'granted' && !(await periodicActive())) await registerPeriodic();
+    } catch { /* çevrimdışı ilk açılış vb. */ }
+  }
 })();
