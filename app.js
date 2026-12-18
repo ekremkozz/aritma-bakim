@@ -446,6 +446,20 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+// Yeni müşteri: sonraki bakım = kurulum tarihi + periyot.
+// Kurulum eskiyse ve bu tarih geçmişte kalıyorsa bugünden sonraki ilk bakım dönemine ilerletilir.
+function autoNext(f) {
+  if (!f || f.id !== 'cform' || f.dataset.id) return;
+  const nd = f.elements.nextDue;
+  if (nd.dataset.manual) return;
+  const n = Number(f.elements.periodMonths.value) || 6;
+  const base = fromTR(f.elements.installDate.value) || today();
+  let k = 1, v = addMonths(base, n);
+  while (v < today() && k < 600) { k++; v = addMonths(base, n * k); }
+  nd.value = toTR(v);
+  nd.parentElement.querySelector('.date-native').value = v;
+}
+
 function readPeriod(f) {
   const sel = (f.querySelector('input[name="period"]:checked') || {}).value || '6';
   if (sel !== 'custom') return Number(sel);
@@ -712,17 +726,11 @@ document.addEventListener('input', e => {
   }
   if (e.target.closest('#sform')) updateNext();
   if (e.target.name === 'nextDue' && e.target.closest('#cform')) e.target.dataset.manual = '1';
+  if (e.target.name === 'installDate' && e.target.closest('#cform')) autoNext(e.target.form);
 });
 
 document.addEventListener('change', e => {
-  if (e.target.name === 'periodMonths') {
-    const f = e.target.form, nd = f.elements.nextDue;
-    if (!f.dataset.id && !nd.dataset.manual) {
-      const v = addMonths(today(), Number(e.target.value) || 6);
-      nd.value = toTR(v);
-      nd.parentElement.querySelector('.date-native').value = v;
-    }
-  }
+  if (e.target.name === 'periodMonths') autoNext(e.target.form);
   if (e.target.id === 'importFile') { importBackup(e.target.files[0]).catch(fail); e.target.value = ''; return; }
   if (e.target.classList.contains('date-native')) {
     const txt = e.target.parentElement.querySelector('.dtext');
