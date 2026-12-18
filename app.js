@@ -288,7 +288,7 @@ function viewCustomerForm(id) {
   const c = id ? C.find(x => x.id === id) : null;
   if (id && !c) return viewMissing();
   const v = c || { periodMonths: 6, nextDue: addMonths(today(), 6) };
-  const periods = [3, 4, 6, 12];
+  const periods = [...new Set([3, 4, 6, 12, Number(v.periodMonths) || 6])].sort((a, b) => a - b);
   return `<header class="top compact">
     <a class="icon-btn ghost back" href="${c ? '#c/' + c.id : '#'}" aria-label="Geri">${I.back}</a>
     <div class="title">${c ? 'Müşteriyi düzenle' : 'Yeni müşteri'}</div>
@@ -330,7 +330,8 @@ function viewServiceForm(cid, sid) {
   const v = s || { date: today(), jobs: [], period: c.periodMonths || 6 };
   const other = (v.jobs || []).filter(j => !JOBS.includes(j)).join(', ');
   const per = Number(v.period || c.periodMonths || 6);
-  const periods = [...new Set([3, 6, 12, per])].sort((a, b) => a - b);
+  const presets = [3, 6, 12];
+  const isCustom = !presets.includes(per);
   return `<header class="top compact">
     <a class="icon-btn ghost back" href="#c/${c.id}" aria-label="Geri">${I.back}</a>
     <div><div class="title">${s ? 'Bakımı düzenle' : 'Bakım kaydı'}</div><div class="muted sm">${esc(c.name)}${c.device ? ' · ' + esc(c.device) : ''}</div></div>
@@ -353,7 +354,11 @@ function viewServiceForm(cid, sid) {
       <label class="field">Not
         <textarea name="note" rows="3" placeholder="Sızıntı, değişen parça, müşteri isteği…">${esc(v.note)}</textarea></label>
       <div class="field">Sonraki bakım
-        <div class="seg">${periods.map(p => `<label><input type="radio" name="period" value="${p}" ${p === per ? 'checked' : ''}><span>${p} ay</span></label>`).join('')}</div>
+        <div class="seg">${presets.map(p => `<label><input type="radio" name="period" value="${p}" ${p === per ? 'checked' : ''}><span>${p} ay</span></label>`).join('')}<label><input type="radio" name="period" value="custom" ${isCustom ? 'checked' : ''}><span>Diğer</span></label></div>
+        <div class="custom-period" id="customWrap" ${isCustom ? '' : 'hidden'}>
+          <input name="customPeriod" inputmode="numeric" maxlength="2" value="${isCustom ? per : ''}" placeholder="örn. 8" autocomplete="off" aria-label="Ay sayısı">
+          <span>ay sonra</span>
+        </div>
         <div class="muted sm" style="font-weight:400" id="nextInfo"></div>
       </div>
       ${s ? `<button type="button" class="btn danger" data-act="delService" data-id="${s.id}" data-cid="${c.id}">Bu kaydı sil</button>` : ''}
@@ -441,12 +446,23 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+function readPeriod(f) {
+  const sel = (f.querySelector('input[name="period"]:checked') || {}).value || '6';
+  if (sel !== 'custom') return Number(sel);
+  const n = Number(String(f.elements.customPeriod.value).replace(/\D/g, ''));
+  return n >= 1 && n <= 60 ? n : null;
+}
+
 function updateNext() {
   const f = document.getElementById('sform');
   const out = document.getElementById('nextInfo');
   if (!f || !out) return;
   const date = fromTR(f.elements.date.value);
-  const per = Number((f.querySelector('input[name="period"]:checked') || {}).value || 6);
+  const custom = (f.querySelector('input[name="period"]:checked') || {}).value === 'custom';
+  const wrap = document.getElementById('customWrap');
+  if (wrap) wrap.hidden = !custom;
+  const per = readPeriod(f);
+  if (!per) { out.innerHTML = custom ? 'Kaç ay sonra olacağını yaz (1–60).' : ''; return; }
   out.innerHTML = date ? `Hatırlatma tarihi: <b style="color:var(--txt)">${fmt(addMonths(date, per))}</b>` : '';
 }
 
@@ -563,7 +579,8 @@ async function saveService(f) {
   const sid = f.dataset.sid || uid();
   const jobs = fd.getAll('jobs').map(String);
   String(fd.get('other') || '').split(',').map(x => x.trim()).filter(Boolean).forEach(x => { if (!jobs.includes(x)) jobs.push(x); });
-  const period = Number(fd.get('period')) || 6;
+  const period = readPeriod(f);
+  if (!period) { toast('Ay sayısı 1 ile 60 arasında olmalı'); f.elements.customPeriod.focus(); return; }
   const old = S.find(s => s.id === sid) || { createdAt: new Date().toISOString() };
   const s = {
     ...old, id: sid, customerId: cid, date,
@@ -704,7 +721,10 @@ document.addEventListener('change', e => {
     txt.dispatchEvent(new Event('input', { bubbles: true }));
     return;
   }
-  else if (e.target.closest('#sform')) updateNext();
+  else if (e.target.closest('#sform')) {
+    updateNext();
+    if (e.target.name === 'period' && e.target.value === 'custom') e.target.form.elements.customPeriod.focus();
+  }
 });
 
 function fail(err) {
