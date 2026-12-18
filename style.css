@@ -290,3 +290,27 @@ body.demo .mini-bar { top: calc(36px + env(safe-area-inset-top)); }
 .msg-prev { background: var(--surf2); border-radius: 12px; padding: 10px 12px; }
 .msg-prev .lbl { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
 .msg-prev .txt { font-size: 14px; line-height: 1.5; color: var(--txt); white-space: pre-line; }
+
+/* Alttan açılan menü */
+.sheet-bg { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; justify-content: center; }
+.sheet {
+  width: 100%; max-width: 560px; background: var(--surf); border-top: 1px solid var(--line); border-radius: 20px 20px 0 0;
+  padding: 10px 14px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px;
+  animation: sheetUp .18s ease-out;
+}
+@keyframes sheetUp { from { transform: translateY(30px); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line2); margin: 0 auto 6px; }
+.sheet-title { font-size: 15px; font-weight: 700; margin: 0 2px 4px; }
+.sheet-opt {
+  min-height: 56px; border-radius: 14px; border: 1px solid var(--line2); background: var(--surf2); color: var(--txt);
+  display: flex; align-items: center; gap: 12px; padding: 0 16px; font: inherit; font-size: 15px; text-align: left; cursor: pointer; width: 100%;
+}
+.sheet-opt.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+.sheet-opt span { display: flex; flex-direction: column; }
+.sheet-opt small { font-size: 12px; opacity: .85; font-weight: 400; }
+.okbox { background: var(--month-bg); color: var(--month); border-radius: 12px; padding: 10px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.dup-warn { background: var(--week-bg); color: var(--week); border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 400; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dup-warn[hidden] { display: none; }
+.dup-warn span { flex: 1; min-width: 160px; }
+.dup-warn .link { color: var(--week); text-decoration: underline; }

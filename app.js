@@ -167,6 +167,8 @@ const I = {
   down: sv('<path d="m6 9 6 6 6-6"/>', 16),
   up: sv('<path d="m18 15-6-6-6 6"/>', 16),
   plusSm: sv('<path d="M12 5v14M5 12h14"/>', 14),
+  book: sv('<path d="M4 4a2 2 0 0 1 2-2h12v20H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="10" r="3"/><path d="M8 17c.7-1.8 2.2-3 4-3s3.3 1.2 4 3"/><path d="M2 7h3M2 12h3M2 17h3"/>', 20),
+  check: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 18),
   warn: sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', 18)
 };
 
@@ -255,7 +257,9 @@ function viewList() {
       <div><div class="muted sm">${fmtLong(today())}</div><h1>Bakımlar</h1></div>
       <div class="row gap8">
         <a class="icon-btn ghost" href="#settings" aria-label="Ayarlar ve yedek">${I.gear}</a>
-        <a class="icon-btn primary" href="#new" aria-label="Yeni müşteri">${I.plus}</a>
+        ${CONTACTS_OK
+          ? `<button class="icon-btn primary" data-act="addMenu" aria-label="Yeni müşteri">${I.plus}</button>`
+          : `<a class="icon-btn primary" href="#new" aria-label="Yeni müşteri">${I.plus}</a>`}
       </div>
     </div>
     <label class="search">${I.search}<input id="q" type="search" placeholder="Müşteri, adres veya telefon ara" value="${esc(ui.q)}" autocomplete="off" aria-label="Ara"></label>
@@ -371,7 +375,9 @@ function viewDetail(id) {
 function viewCustomerForm(id) {
   const c = id ? C.find(x => x.id === id) : null;
   if (id && !c) return viewMissing();
-  const v = c || { periodMonths: 6, nextDue: addMonths(today(), 6) };
+  const pre = !c && ui.prefill ? ui.prefill : null;
+  ui.prefill = null;
+  const v = c || { periodMonths: 6, nextDue: addMonths(today(), 6), name: pre ? pre.name : '', phone: pre ? pre.phone : '' };
   const periods = [3, 4, 6, 12];
   const curPer = Number(v.periodMonths) || 6;
   const perCustom = !periods.includes(curPer);
@@ -381,10 +387,16 @@ function viewCustomerForm(id) {
   </header>
   <main class="content">
     <form id="cform" data-id="${c ? c.id : ''}" novalidate>
+      ${pre ? `<div class="okbox">${I.check}Ad ve telefon rehberden alındı</div>` : ''}
       <label class="field"><span>Ad soyad / firma <span class="req" aria-hidden="true">*</span></span>
         <input name="name" required value="${esc(v.name)}" autocomplete="off"></label>
-      <label class="field">Telefon
-        <input name="phone" type="tel" inputmode="tel" value="${esc(v.phone)}" placeholder="0532 111 22 33" autocomplete="off"></label>
+      <div class="field"><label for="f-phone">Telefon</label>
+        <div class="row gap8">
+          <input id="f-phone" name="phone" type="tel" inputmode="tel" value="${esc(v.phone)}" placeholder="0532 111 22 33" autocomplete="off" style="flex:1; min-width:0">
+          ${CONTACTS_OK ? `<button type="button" class="btn soft" style="flex:none" data-act="pickPhone">${I.book}Rehberden</button>` : ''}
+        </div>
+        <div class="dup-warn" id="dupWarn" hidden></div>
+      </div>
       <div class="field">İletişim tercihi
         <div class="seg">${PREFS.map(([k, l]) => `<label><input type="radio" name="contactPref" value="${k}" ${prefOf(v) === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       </div>
@@ -622,6 +634,70 @@ function checkMsgEd(f) {
   return true;
 }
 
+/* ================= Rehberden müşteri ekleme ================= */
+const CONTACTS_OK = !!(navigator.contacts && navigator.contacts.select && 'ContactsManager' in window);
+
+function tidyPhone(p) {
+  const d = intl(p);
+  if (d.startsWith('90') && d.length === 12) {
+    const l = '0' + d.slice(2);
+    return `${l.slice(0, 4)} ${l.slice(4, 7)} ${l.slice(7, 9)} ${l.slice(9)}`;
+  }
+  return String(p || '').trim();
+}
+
+function openSheet(html) {
+  closeSheet();
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  bg.id = 'sheet';
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  bg.addEventListener('click', e => { if (e.target === bg) closeSheet(); });
+  document.body.appendChild(bg);
+}
+function closeSheet() {
+  const el = document.getElementById('sheet');
+  if (el) el.remove();
+  if (ui.telResolve) { ui.telResolve(null); ui.telResolve = null; }
+}
+
+function chooseTel(name, tels) {
+  return new Promise(resolve => {
+    openSheet(`<div class="sheet-title">${esc(name || 'Kişi')} · hangi numara?</div>
+      ${tels.map(t => `<button class="sheet-opt" data-act="pickTel" data-tel="${esc(t)}">${I.phone}<span>${esc(t)}</span></button>`).join('')}`);
+    ui.telResolve = resolve;
+  });
+}
+
+async function pickContact() {
+  let res;
+  try { res = await navigator.contacts.select(['name', 'tel'], { multiple: false }); }
+  catch { toast('Rehber açılamadı'); return null; }
+  if (!res || !res.length) return null;
+  const ct = res[0];
+  const name = ((ct.name && ct.name[0]) || '').trim();
+  const tels = [...new Set((ct.tel || []).map(tidyPhone).filter(Boolean))];
+  let phone = tels[0] || '';
+  if (tels.length > 1) {
+    phone = await chooseTel(name, tels);
+    if (!phone) return null;
+  }
+  return { name, phone };
+}
+
+function findDup(phone, exceptId) {
+  const d = intl(phone);
+  if (d.length < 10) return null;
+  return C.find(c => c.id !== exceptId && c.phone && intl(c.phone) === d) || null;
+}
+function updateDup(f) {
+  const w = document.getElementById('dupWarn');
+  if (!f || !w) return;
+  const dup = findDup(f.elements.phone.value, f.dataset.id);
+  w.hidden = !dup;
+  w.innerHTML = dup ? `${I.warn}<span>Bu numara <b>${esc(dup.name)}</b> adlı müşteride kayıtlı.</span><a class="link" href="#c/${dup.id}">Müşteriyi aç</a>` : '';
+}
+
 /* ================= Yönlendirme ================= */
 function render() {
   const h = location.hash.replace(/^#/, '');
@@ -640,6 +716,7 @@ function render() {
   if (p[0] === 's') updateNext();
   if (p[0] === 'settings') { showPersist(); showNotif(); }
   updateAllMsgEd();
+  if (p[0] === 'new' || p[2] === 'edit') updateDup(document.getElementById('cform'));
 }
 function go(hash) {
   if (location.hash === hash || (hash === '#' && !location.hash)) render();
@@ -1085,6 +1162,35 @@ document.addEventListener('click', e => {
   else if (a === 'delService') deleteService(el.dataset.id, el.dataset.cid).catch(fail);
   else if (a === 'export') { if (!DEMO) exportBackup().catch(fail); }
   else if (a === 'demoEnter') enterDemo().catch(fail);
+  else if (a === 'addMenu') {
+    openSheet(`<div class="sheet-title">Yeni müşteri</div>
+      <button class="sheet-opt primary" data-act="pickNew">${I.book}<span><b>Rehberden seç</b><small>Ad ve numara otomatik dolar</small></span></button>
+      <a class="sheet-opt" href="#new" data-act="sheetClose">${I.pencil}<span><b>Elle ekle</b></span></a>`);
+  }
+  else if (a === 'sheetClose') closeSheet();
+  else if (a === 'pickTel') {
+    const r = ui.telResolve; ui.telResolve = null;
+    closeSheet();
+    if (r) r(el.dataset.tel);
+  }
+  else if (a === 'pickNew') {
+    closeSheet();
+    pickContact().then(ct => {
+      if (!ct) return;
+      ui.prefill = ct;
+      go('#new');
+    }).catch(fail);
+  }
+  else if (a === 'pickPhone') {
+    const f = el.closest('form');
+    pickContact().then(ct => {
+      if (!ct) return;
+      if (ct.phone) f.elements.phone.value = ct.phone;
+      if (!f.elements.name.value.trim() && ct.name) f.elements.name.value = ct.name;
+      updateDup(f);
+      updateAllMsgEd();
+    }).catch(fail);
+  }
   else if (a === 'ins') {
     const ta = el.closest('.msg-ed').querySelector('textarea');
     const st = ta.selectionStart ?? ta.value.length, en = ta.selectionEnd ?? ta.value.length;
@@ -1134,6 +1240,7 @@ document.addEventListener('input', e => {
     e.target.value = dg.length > 4 ? `${dg.slice(0, 2)}.${dg.slice(2, 4)}.${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}.${dg.slice(2)}` : dg;
   }
   if (e.target.closest('#sform')) updateNext();
+  if (e.target.name === 'phone' && e.target.closest('#cform')) updateDup(e.target.form);
   if (e.target.closest('.msg-ed') || (e.target.closest('#cform') && ['name', 'nextDue', 'customPeriodMonths'].includes(e.target.name))) updateAllMsgEd();
   if (e.target.name === 'nextDue' && e.target.closest('#cform')) e.target.dataset.manual = '1';
   if ((e.target.name === 'installDate' || e.target.name === 'customPeriodMonths') && e.target.closest('#cform')) autoNext(e.target.form);
