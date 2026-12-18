@@ -306,7 +306,13 @@ function viewDetail(id) {
 
   const tags = s => s.jobs && s.jobs.length ? `<div class="tags">${s.jobs.map(j => `<span class="tag">${esc(j)}</span>`).join('')}</div>` : '';
 
-  return `<header class="top hero" id="hero">
+  return `  <div class="mini-bar" id="miniBar" hidden>
+    <a class="icon-btn ghost" href="#" aria-label="Geri">${I.back}</a>
+    <div class="grow mini-name">${esc(c.name)}</div>
+    ${c.phone ? `<a class="pill-call" href="${esc(telHref(c))}">${I.phone}Ara</a>` : ''}
+  </div>
+  <main class="content">
+    <section class="card hero-card" id="hero">
     <div class="row gap8">
       <a class="icon-btn ghost back" href="#" aria-label="Geri">${I.back}</a>
       <div class="grow">
@@ -320,13 +326,7 @@ function viewDetail(id) {
       <a class="${prefOf(c) === 'sms' ? 'main' : ''}" href="${esc(smsHref(c))}">${I.msg}SMS</a>
       <a class="${prefOf(c) === 'wa' ? 'main' : ''}" href="${esc(waHref(c))}" rel="noreferrer">${I.wa}WhatsApp</a>
     </div>` : ''}
-  </header>
-  <div class="mini-bar" id="miniBar" hidden>
-    <a class="icon-btn ghost" href="#" aria-label="Geri">${I.back}</a>
-    <div class="grow mini-name">${esc(c.name)}</div>
-    ${c.phone ? `<a class="pill-call" href="${esc(telHref(c))}">${I.phone}Ara</a>` : ''}
-  </div>
-  <main class="content">
+    </section>
     <section class="status ${st.k === 'late' ? 'late' : st.k === 'week' ? 'week' : ''}">
       <div class="tiles2">${statusTiles}</div>
       <div class="row gap8">
@@ -763,7 +763,7 @@ function go(hash) {
 window.addEventListener('hashchange', render);
 window.addEventListener('scroll', () => {
   const bar = document.getElementById('miniBar'), hero = document.getElementById('hero');
-  if (bar && hero) bar.hidden = window.scrollY < hero.offsetHeight - 8;
+  if (bar && hero) bar.hidden = window.scrollY < hero.offsetTop + hero.offsetHeight - 8;
 }, { passive: true });
 document.addEventListener('contextmenu', e => {
   const el = e.target.closest('.phone-copy');

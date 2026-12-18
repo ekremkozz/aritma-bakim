@@ -326,3 +326,9 @@ html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 .ferr svg { width: 16px; height: 16px; margin-top: 1px; }
 .form-err { background: var(--late-bg); border: 1px solid var(--late-line); color: var(--late); border-radius: 12px; padding: 10px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
 .form-err[hidden] { display: none; }
+
+/* Müşteri başlığı kart olarak */
+.card.hero-card { gap: 12px; padding: 10px 10px 12px; }
+.hero-card .back { margin-left: 0; }
+.hero-card .row.gap8 { gap: 4px; }
+.content:has(> .hero-card) { padding-top: calc(12px + env(safe-area-inset-top)); }
