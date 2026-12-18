@@ -314,3 +314,7 @@ body.demo .mini-bar { top: calc(36px + env(safe-area-inset-top)); }
 .dup-warn[hidden] { display: none; }
 .dup-warn span { flex: 1; min-width: 160px; }
 .dup-warn .link { color: var(--week); text-decoration: underline; }
+
+/* Kaydırma çubuklarını gizle (kaydırma çalışmaya devam eder) */
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+::-webkit-scrollbar { display: none; width: 0; height: 0; }
