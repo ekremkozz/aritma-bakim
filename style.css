@@ -250,3 +250,14 @@ form:has(.footer-bar) { padding-bottom: calc(84px + env(safe-area-inset-bottom))
 .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .call-sq { width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: var(--soft); color: var(--acc-l); display: flex; align-items: center; justify-content: center; }
 .more-btn { min-height: 48px; border-radius: 14px; border: 1px dashed var(--line2); background: transparent; color: var(--label); font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+
+/* Demo modu */
+.demo-strip {
+  position: sticky; top: 0; z-index: 9; height: calc(36px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 6px 0 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #3D2E6B; color: #E4DCFF; font-size: 13px;
+}
+.demo-strip button { height: 28px; padding: 0 14px; border-radius: 14px; border: 0; background: #E4DCFF; color: #2A1F4D; font-weight: 700; font-size: 13px; cursor: pointer; }
+body.demo .top { top: calc(36px + env(safe-area-inset-top)); }
+body.demo .top.hero { top: auto; }
+body.demo .mini-bar { top: calc(36px + env(safe-area-inset-top)); }

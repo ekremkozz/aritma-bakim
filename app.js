@@ -5,9 +5,20 @@ const DB_NAME = 'aritma-bakim';
 const DB_VER = 1;
 let db;
 
-function openDB() {
+const DEMO_DB = 'aritma-demo';
+let DEMO = false;
+try { DEMO = sessionStorage.getItem('aritma-demo') === '1'; } catch { /* yok */ }
+
+function deleteDB(name) {
+  return new Promise(resolve => {
+    const r = indexedDB.deleteDatabase(name);
+    r.onsuccess = r.onerror = r.onblocked = () => resolve();
+  });
+}
+
+function openDB(name = DB_NAME) {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB_NAME, DB_VER);
+    const r = indexedDB.open(name, DB_VER);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('customers')) d.createObjectStore('customers', { keyPath: 'id' });
@@ -153,7 +164,7 @@ const ui = { q: '', showLater: (() => { try { return localStorage.getItem('aritm
 const $app = document.getElementById('app');
 
 function backupBanner() {
-  if (!C.length) return '';
+  if (DEMO || !C.length) return '';
   const last = META.lastBackup;
   const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 86400000) : null;
   if (days !== null && days < 7) return '';
@@ -432,11 +443,26 @@ function viewServiceForm(cid, sid) {
 function viewSettings() {
   const last = META.lastBackup ? new Date(META.lastBackup) : null;
   const lastTxt = last ? `${fmt(iso(last))} ${pad(last.getHours())}:${pad(last.getMinutes())}` : 'Hiç alınmadı';
+  const demoCard = `<section class="card">
+      <div style="font-weight:600">Demo modu</div>
+      <div class="note-box">${DEMO
+        ? 'Şu an demodasın. Gerçek müşterilerin gizli; burada yapılan hiçbir şey gerçek verilere yazılmaz. Çıkınca demo silinir.'
+        : 'Uygulamayı müşterine göstermek için. Gerçek müşterilerin gizlenir, uydurma müşterilerle dolu bir kopya açılır. Demoda arama, SMS ve harita çalışmaz.'}</div>
+      ${DEMO ? '<button class="btn primary" data-act="demoExit">Demodan çık</button>' : '<button class="btn outline" data-act="demoEnter">Demo modunu aç</button>'}
+    </section>`;
+  if (DEMO) {
+    return `<header class="top compact">
+      <a class="icon-btn ghost back" href="#" aria-label="Geri">${I.back}</a>
+      <div class="title">Ayarlar</div>
+    </header>
+    <main class="content">${demoCard}</main>`;
+  }
   return `<header class="top compact">
     <a class="icon-btn ghost back" href="#" aria-label="Geri">${I.back}</a>
     <div class="title">Ayarlar ve yedek</div>
   </header>
   <main class="content">
+    ${demoCard}
     <section class="card">
       <div style="font-weight:600">Veriler</div>
       <div class="note-box">${C.length} müşteri, ${S.length} bakım kaydı. Bilgiler yalnızca bu telefonda saklanır; internete gönderilmez.</div>
@@ -489,7 +515,8 @@ function render() {
   else if (p[0] === 'c') html = viewDetail(p[1]);
   else if (p[0] === 's') html = viewServiceForm(p[1], p[2]);
   else html = viewList();
-  $app.innerHTML = html;
+  document.body.classList.toggle('demo', DEMO);
+  $app.innerHTML = (DEMO ? `<div class="demo-strip"><span><b>Demo</b> · gerçek veriler gizli</span><button data-act="demoExit">Çık</button></div>` : '') + html;
   if (h !== '') window.scrollTo(0, 0);
   if (p[0] === 's') updateNext();
   if (p[0] === 'settings') { showPersist(); showNotif(); }
@@ -662,6 +689,82 @@ async function seedDemo() {
   });
 }
 
+/* ================= Demo modu (ayrı veritabanı, gerçek veriye dokunmaz) ================= */
+async function seedDemoData() {
+  const now = new Date().toISOString();
+  const plus = n => iso(new Date(Date.now() + n * 86400000));
+  const rows = [
+    ['Ayşe Yılmaz', 'Cumhuriyet Mah. 12. Sok. No:4', 'Bina arkasındaki giriş', '5 aşamalı RO', 6, -5],
+    ['Kardeşler Lokanta', 'Liman Cad. No:15', 'Mutfak girişi', 'Endüstriyel 400 GPD', 3, -2],
+    ['Hasan Çelik', 'Gazi Mah. Fındık Sok. No:7', '', 'Pompalı RO', 6, 0],
+    ['Fatma Demir', 'Yeşiltepe Köyü, Çay Sok. No:2', 'Caminin karşısı', '5 aşamalı RO', 6, 1],
+    ['Mustafa Aydın', 'Atatürk Cad. No:88 D:3', 'Zil: Aydın', 'Tezgah altı RO', 6, 4],
+    ['Elif Şahin', 'Kale Mah. 3. Sok. No:11', '', '5 aşamalı RO', 12, 12],
+    ['Güneş Pastanesi', 'Çarşı İçi No:21', 'Arka kapıdan', 'Endüstriyel 400 GPD', 3, 25],
+    ['Zeynep Arslan', 'Bahçelievler Mah. Gül Sok. No:5', '', 'Tezgah üstü', 6, 70],
+    ['Ahmet Koç', 'Fatih Mah. Okul Sok. No:9', 'Mavi kapı', '5 aşamalı RO', 12, 140]
+  ];
+  const jobSets = [
+    ['Sediment filtre', 'Granül karbon filtre', 'Blok karbon filtre'],
+    ['Sediment filtre', 'Membran', 'Post karbon filtre'],
+    ['Sediment filtre', 'Granül karbon filtre', 'Blok karbon filtre', 'Mineral filtre']
+  ];
+  const custs = [], servs = [];
+  rows.forEach(([name, address, addrNote, device, period, diff], i) => {
+    const id = uid(), nextDue = plus(diff);
+    const last = addMonths(nextDue, -period), prev = addMonths(last, -period);
+    custs.push({ id, name, phone: '0500 000 00 ' + pad(i + 10), address, addrNote, device, periodMonths: period,
+      installDate: addMonths(prev, -period), nextDue, notes: i === 0 ? 'Giriş suyu kireçli, sediment filtreyi her bakımda değiştir.' : '', createdAt: now, updatedAt: now });
+    servs.push({ id: uid(), customerId: id, date: last, price: String(1300 + i * 50).replace(/\B(?=(\d{3})+$)/, '.'), jobs: jobSets[i % 3],
+      tdsIn: String(290 + i * 7), tdsOut: String(18 + i), note: '', period, createdAt: now });
+    servs.push({ id: uid(), customerId: id, date: prev, price: '2.900', jobs: jobSets[(i + 1) % 3],
+      tdsIn: String(300 + i * 5), tdsOut: String(22 + i), note: i % 2 ? 'Musluk contası yenilendi.' : '', period, createdAt: now });
+  });
+  await write(['customers', 'services', 'meta'], t => {
+    custs.forEach(c => t.objectStore('customers').put(c));
+    servs.forEach(x => t.objectStore('services').put(x));
+    t.objectStore('meta').put({ key: 'demoSeeded', value: true });
+    if (META.template) t.objectStore('meta').put({ key: 'template', value: META.template });
+  });
+}
+
+async function enterDemo() {
+  db.close();
+  await deleteDB(DEMO_DB);
+  db = await openDB(DEMO_DB);
+  DEMO = true;
+  try { sessionStorage.setItem('aritma-demo', '1'); } catch { /* yok */ }
+  await seedDemoData();
+  await load();
+  ui.q = '';
+  toast('Demo modu açık');
+  go('#');
+}
+
+async function exitDemo() {
+  db.close();
+  await deleteDB(DEMO_DB);
+  db = await openDB(DB_NAME);
+  DEMO = false;
+  try { sessionStorage.removeItem('aritma-demo'); } catch { /* yok */ }
+  await load();
+  ui.q = '';
+  toast('Demodan çıkıldı');
+  go('#');
+}
+
+// Demoda arama, SMS, WhatsApp ve harita bağlantıları çalışmaz.
+document.addEventListener('click', e => {
+  if (!DEMO) return;
+  const a = e.target.closest('a[href]');
+  if (!a) return;
+  const h = a.getAttribute('href');
+  if (!/^(tel:|sms:|geo:|https:\/\/wa\.me)/.test(h)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  toast(h.startsWith('tel:') ? 'Demo: arama yapılmaz' : h.startsWith('geo:') ? 'Demo: harita açılmaz' : 'Demo: mesaj gönderilmez');
+}, true);
+
 /* ================= İşlemler ================= */
 async function saveCustomer(f) {
   const fd = new FormData(f);
@@ -802,7 +905,9 @@ document.addEventListener('click', e => {
     document.getElementById('list').innerHTML = listHTML();
   } else if (a === 'delCustomer') deleteCustomer(el.dataset.id).catch(fail);
   else if (a === 'delService') deleteService(el.dataset.id, el.dataset.cid).catch(fail);
-  else if (a === 'export') exportBackup().catch(fail);
+  else if (a === 'export') { if (!DEMO) exportBackup().catch(fail); }
+  else if (a === 'demoEnter') enterDemo().catch(fail);
+  else if (a === 'demoExit') exitDemo().catch(fail);
   else if (a === 'pick') {
     const nat = el.parentElement.querySelector('.date-native');
     const iv = fromTR(el.parentElement.querySelector('.dtext').value);
@@ -846,7 +951,7 @@ document.addEventListener('change', e => {
     if (custom) e.target.form.elements.customPeriodMonths.focus();
     autoNext(e.target.form);
   }
-  if (e.target.id === 'importFile') { importBackup(e.target.files[0]).catch(fail); e.target.value = ''; return; }
+  if (e.target.id === 'importFile' && !DEMO) { importBackup(e.target.files[0]).catch(fail); e.target.value = ''; return; }
   if (e.target.classList.contains('date-native')) {
     const txt = e.target.parentElement.querySelector('.dtext');
     txt.value = toTR(e.target.value);
@@ -867,9 +972,10 @@ function fail(err) {
 /* ================= Başlat ================= */
 (async function init() {
   try {
-    db = await openDB();
+    db = await openDB(DEMO ? DEMO_DB : DB_NAME);
     await load();
-    if (!META.demoSeeded) { await seedDemo(); await load(); }
+    if (DEMO && !C.length) { await seedDemoData(); await load(); }
+    if (!DEMO && !META.demoSeeded) { await seedDemo(); await load(); }
     render();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
   } catch (err) {
