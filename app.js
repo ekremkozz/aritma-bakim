@@ -169,6 +169,7 @@ const I = {
   plusSm: sv('<path d="M12 5v14M5 12h14"/>', 14),
   book: sv('<path d="M4 4a2 2 0 0 1 2-2h12v20H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="10" r="3"/><path d="M8 17c.7-1.8 2.2-3 4-3s3.3 1.2 4 3"/><path d="M2 7h3M2 12h3M2 17h3"/>', 20),
   check: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 18),
+  checkSm: sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14),
   warn: sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', 18)
 };
 
@@ -304,7 +305,7 @@ function viewDetail(id) {
   if (last && last.tdsOut) lastTiles.push(tile('Çıkış TDS', esc(last.tdsOut), 'ppm', 'mini'));
   if (memb) lastTiles.push(tile('Membran', fmt(memb.date), relAgo(memb.date), 'mini'));
 
-  const tags = s => s.jobs && s.jobs.length ? `<div class="tags">${s.jobs.map(j => `<span class="tag">${esc(j)}</span>`).join('')}</div>` : '';
+  const tags = s => s.jobs && s.jobs.length ? `<div class="tags">${s.jobs.map(j => `<span class="tag done">${I.checkSm}${esc(j)}</span>`).join('')}</div>` : '';
 
   return `  <div class="mini-bar" id="miniBar" hidden>
     <a class="icon-btn ghost" href="#" aria-label="Geri">${I.back}</a>
@@ -345,10 +346,13 @@ function viewDetail(id) {
     </section>` : ''}
 
     ${last ? `<a class="card" href="#s/${c.id}/${last.id}">
-      <div class="row between"><span class="muted sm">Son bakım</span><span class="muted sm">${relAgo(last.date)}</span></div>
-      <div class="row between strong16"><span>${fmt(last.date)}</span><span>${last.price ? '₺' + esc(last.price) : ''}</span></div>
-      ${tags(last)}
-      ${lastTiles.length ? `<div class="tiles-n" style="grid-template-columns: repeat(${lastTiles.length}, minmax(0, 1fr))">${lastTiles.join('')}</div>` : ''}
+      <div class="muted sm">Son bakım</div>
+      <div class="tiles-n" style="grid-template-columns: repeat(${last.price ? 2 : 1}, minmax(0, 1fr))">
+        ${tile('Tarih', fmt(last.date), relAgo(last.date), 'mini lg')}
+        ${last.price ? tile('Ücret', '₺' + esc(last.price), '', 'mini lg') : ''}
+      </div>
+      ${last.jobs && last.jobs.length ? `<div class="sect"><div class="sect-h">Yapılan işler</div>${tags(last)}</div>` : ''}
+      ${lastTiles.length ? `<div class="sect"><div class="sect-h">Ölçümler</div><div class="tiles-n" style="grid-template-columns: repeat(${lastTiles.length}, minmax(0, 1fr))">${lastTiles.join('')}</div></div>` : ''}
       ${last.note ? `<div class="muted sm" style="white-space:pre-line">${esc(last.note)}</div>` : ''}
     </a>` : '<div class="card muted sm">Henüz bakım kaydı yok. İlk bakımı “Bakımı yap” ile ekle.</div>'}
 

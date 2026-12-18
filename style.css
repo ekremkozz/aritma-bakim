@@ -332,3 +332,11 @@ html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 .hero-card .back { margin-left: 0; }
 .hero-card .row.gap8 { gap: 4px; }
 .content:has(> .hero-card) { padding-top: calc(12px + env(safe-area-inset-top)); }
+
+/* Son bakım kartı */
+.tile.mini.lg { border-radius: 12px; padding: 10px 6px; }
+.tile.mini.lg .t-val { font-size: 18px; line-height: 1.35; }
+.tile.mini.lg .t-sub { font-size: 12px; }
+.sect { display: flex; flex-direction: column; gap: 8px; }
+.sect-h { font-size: 12px; font-weight: 600; color: var(--muted); }
+.tag.done { background: var(--month-bg); color: var(--month); display: inline-flex; align-items: center; gap: 5px; font-size: 13px; padding: 5px 10px 5px 8px; border-radius: 8px; }
