@@ -166,6 +166,7 @@ const I = {
   note: sv('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>', 18),
   down: sv('<path d="m6 9 6 6 6-6"/>', 16),
   up: sv('<path d="m18 15-6-6-6 6"/>', 16),
+  plusSm: sv('<path d="M12 5v14M5 12h14"/>', 14),
   warn: sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', 18)
 };
 
@@ -387,8 +388,9 @@ function viewCustomerForm(id) {
       <div class="field">İletişim tercihi
         <div class="seg">${PREFS.map(([k, l]) => `<label><input type="radio" name="contactPref" value="${k}" ${prefOf(v) === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       </div>
-      <label class="field"><span>Özel hatırlatma mesajı <span class="muted" style="font-weight:400">(boşsa genel mesaj)</span></span>
-        <textarea name="customMsg" rows="3" placeholder="${esc(META.template || DEFAULT_TEMPLATE)}">${esc(v.customMsg)}</textarea></label>
+      <div class="field"><label for="f-customMsg">Özel hatırlatma mesajı <span class="muted" style="font-weight:400">(boşsa genel mesaj)</span></label>
+        ${msgEditor('customMsg', v.customMsg, META.template || DEFAULT_TEMPLATE, 3)}
+      </div>
       <label class="field">Adres
         <input name="address" value="${esc(v.address)}" autocomplete="off"></label>
       <label class="field">Adres tarifi
@@ -510,9 +512,9 @@ function viewSettings() {
 
     <section class="card">
       <form id="tform">
-        <label class="field">Hatırlatma mesajı
-          <textarea name="template" rows="4">${esc(META.template || DEFAULT_TEMPLATE)}</textarea></label>
-        <div class="note-box">{ad} müşteri adı, {tarih} bakım tarihi, {periyot} ay sayısı ile değişir.</div>
+        <div class="field"><label for="f-template">Genel hatırlatma mesajı</label>
+          ${msgEditor('template', META.template || DEFAULT_TEMPLATE, '', 4)}
+        </div>
         <button class="btn outline" type="submit">Mesajı kaydet</button>
       </form>
     </section>
@@ -522,6 +524,102 @@ function viewSettings() {
 function viewMissing() {
   return `<header class="top compact"><a class="icon-btn ghost back" href="#" aria-label="Geri">${I.back}</a><div class="title">Bulunamadı</div></header>
   <main class="content"><div class="empty">Bu kayıt bulunamadı.<a class="btn primary" href="#">Listeye dön</a></div></main>`;
+}
+
+/* ================= Mesaj kutusu: etiket ekleme, kontrol, önizleme ================= */
+const TAGS = [['ad', 'Ad'], ['tarih', 'Tarih'], ['periyot', 'Periyot']];
+const TAG_NAMES = TAGS.map(t => t[0]);
+
+function msgEditor(name, value, placeholder, rows) {
+  return `<div class="msg-ed" data-name="${name}">
+    <textarea id="f-${name}" name="${name}" rows="${rows}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>
+    <div class="chip-row">${TAGS.map(([k, l]) => `<button type="button" class="chip" data-act="ins" data-tag="{${k}}">${I.plusSm}${l}</button>`).join('')}</div>
+    <div class="msg-err" hidden></div>
+    <div class="msg-prev"><div class="lbl"></div><div class="txt"></div></div>
+  </div>`;
+}
+
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  }
+  return d[a.length][b.length];
+}
+function guessTag(frag) {
+  const f = frag.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü]/g, '');
+  if (!f) return null;
+  let best = null, bestD = 99;
+  for (const t of TAG_NAMES) {
+    const dd = (t.startsWith(f) || f.startsWith(t)) ? 0 : editDistance(f, t);
+    if (dd < bestD) { best = t; bestD = dd; }
+  }
+  return bestD <= 2 ? best : null;
+}
+// Büyük-küçük harf ve boşluk hatalarını sessizce düzeltir: { Tarih } -> {tarih}
+const tagKey = n => n.toLocaleLowerCase('tr').replace(/ı/g, 'i');
+const normalizeTags = t => t.replace(/\{\s*([^{}\s]+)\s*\}/gu, (m, n) => (TAG_NAMES.includes(tagKey(n)) ? `{${tagKey(n)}}` : m));
+// İlk bozuk etiketi bulur: { from, to }  (to = null: tanınmayan, silinmeli)
+function findBadTag(text) {
+  const re = /\{([^{}\n]*)\}|\{[^\s{}().,!?;:]*|[^\s{}().,!?;:]*\}/gu;
+  let m;
+  while ((m = re.exec(text))) {
+    const tok = m[0];
+    if (m[1] !== undefined && TAG_NAMES.includes(m[1])) continue;
+    const g = guessTag(tok);
+    return { from: tok, to: g ? `{${g}}` : null };
+  }
+  return null;
+}
+
+function previewCustomer(ed) {
+  const f = ed.closest('form');
+  if (f && f.id === 'cform') {
+    const per = readCustPeriod(f) || 6;
+    return { name: f.elements.name.value.trim() || 'Müşteri', nextDue: fromTR(f.elements.nextDue.value) || '', periodMonths: per };
+  }
+  const c = C.slice().sort((a, b) => (a.nextDue || '9999').localeCompare(b.nextDue || '9999'))[0];
+  return c || { name: 'Ayşe Yılmaz', nextDue: today(), periodMonths: 6 };
+}
+
+function updateMsgEd(ed) {
+  const ta = ed.querySelector('textarea');
+  const err = ed.querySelector('.msg-err');
+  const bad = findBadTag(ta.value);
+  ed.classList.toggle('bad', !!bad);
+  if (bad) {
+    err.hidden = false;
+    err.innerHTML = `<div class="row gap8" style="align-items:flex-start">${I.warn}<span>“${esc(bad.from)}” bozuk bir etiket, müşteriye bu haliyle gider.</span></div>
+      <button type="button" class="btn light" data-act="msgfix" data-from="${esc(bad.from)}" data-to="${esc(bad.to || '')}">${bad.to ? `${esc(bad.to)} olarak düzelt` : 'Bozuk kısmı sil'}</button>`;
+  } else { err.hidden = true; err.innerHTML = ''; }
+  const pc = previewCustomer(ed);
+  const custom = ed.dataset.name === 'customMsg';
+  const text = normalizeTags(ta.value.trim());
+  const used = text || (custom ? (META.template || DEFAULT_TEMPLATE) : DEFAULT_TEMPLATE);
+  ed.querySelector('.msg-prev .lbl').textContent = custom
+    ? (text ? 'Müşteriye gidecek mesaj' : 'Boş: genel mesaj gidecek')
+    : `Örnek önizleme (${pc.name})`;
+  ed.querySelector('.msg-prev .txt').textContent = used
+    .replaceAll('{ad}', pc.name)
+    .replaceAll('{tarih}', pc.nextDue ? fmt(pc.nextDue) : '—')
+    .replaceAll('{periyot}', String(pc.periodMonths || ''));
+}
+const updateAllMsgEd = () => document.querySelectorAll('.msg-ed').forEach(updateMsgEd);
+
+// Kaydetmeden önce: harf hatalarını düzeltir, bozuk etiket varsa durdurur
+function checkMsgEd(f) {
+  for (const ed of f.querySelectorAll('.msg-ed')) {
+    const ta = ed.querySelector('textarea');
+    ta.value = normalizeTags(ta.value);
+    updateMsgEd(ed);
+    if (findBadTag(ta.value)) {
+      ed.scrollIntoView({ block: 'center' });
+      toast('Mesajda bozuk etiket var');
+      return false;
+    }
+  }
+  return true;
 }
 
 /* ================= Yönlendirme ================= */
@@ -541,6 +639,7 @@ function render() {
   if (h !== '') window.scrollTo(0, 0);
   if (p[0] === 's') updateNext();
   if (p[0] === 'settings') { showPersist(); showNotif(); }
+  updateAllMsgEd();
 }
 function go(hash) {
   if (location.hash === hash || (hash === '#' && !location.hash)) render();
@@ -793,6 +892,7 @@ async function saveCustomer(f) {
   const fd = new FormData(f);
   const name = String(fd.get('name') || '').trim();
   if (!name) { toast('Ad soyad gerekli'); f.elements.name.focus(); return; }
+  if (!checkMsgEd(f)) return;
   const dates = {};
   for (const [k, label] of [['installDate', 'Kurulum tarihi'], ['nextDue', 'Sonraki bakım tarihi']]) {
     const raw = String(fd.get(k) || '').trim();
@@ -985,6 +1085,21 @@ document.addEventListener('click', e => {
   else if (a === 'delService') deleteService(el.dataset.id, el.dataset.cid).catch(fail);
   else if (a === 'export') { if (!DEMO) exportBackup().catch(fail); }
   else if (a === 'demoEnter') enterDemo().catch(fail);
+  else if (a === 'ins') {
+    const ta = el.closest('.msg-ed').querySelector('textarea');
+    const st = ta.selectionStart ?? ta.value.length, en = ta.selectionEnd ?? ta.value.length;
+    const before = ta.value.slice(0, st);
+    const tag = (/[\p{L}\p{N}]$/u.test(before) ? ' ' : '') + el.dataset.tag;
+    ta.setRangeText(tag, st, en, 'end');
+    ta.focus();
+    updateMsgEd(el.closest('.msg-ed'));
+  }
+  else if (a === 'msgfix') {
+    const ed = el.closest('.msg-ed'), ta = ed.querySelector('textarea');
+    ta.value = ta.value.replace(el.dataset.from, el.dataset.to);
+    updateMsgEd(ed);
+    ta.focus();
+  }
   else if (a === 'demoExit') exitDemo().catch(fail);
   else if (a === 'pick') {
     const nat = el.parentElement.querySelector('.date-native');
@@ -1003,6 +1118,7 @@ document.addEventListener('submit', e => {
   if (f.id === 'cform') saveCustomer(f).catch(fail);
   else if (f.id === 'sform') saveService(f).catch(fail);
   else if (f.id === 'tform') {
+    if (!checkMsgEd(f)) return;
     setMeta('template', String(new FormData(f).get('template') || '').trim() || DEFAULT_TEMPLATE)
       .then(load).then(() => toast('Mesaj kaydedildi')).catch(fail);
   }
@@ -1018,11 +1134,18 @@ document.addEventListener('input', e => {
     e.target.value = dg.length > 4 ? `${dg.slice(0, 2)}.${dg.slice(2, 4)}.${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}.${dg.slice(2)}` : dg;
   }
   if (e.target.closest('#sform')) updateNext();
+  if (e.target.closest('.msg-ed') || (e.target.closest('#cform') && ['name', 'nextDue', 'customPeriodMonths'].includes(e.target.name))) updateAllMsgEd();
   if (e.target.name === 'nextDue' && e.target.closest('#cform')) e.target.dataset.manual = '1';
   if ((e.target.name === 'installDate' || e.target.name === 'customPeriodMonths') && e.target.closest('#cform')) autoNext(e.target.form);
 });
 
 document.addEventListener('change', e => {
+  if (e.target.closest('.msg-ed')) {
+    const ta = e.target.closest('.msg-ed').querySelector('textarea');
+    const n = normalizeTags(ta.value);
+    if (n !== ta.value) { ta.value = n; }
+    updateAllMsgEd();
+  }
   if (e.target.name === 'periodMonths') {
     const custom = e.target.value === 'custom';
     document.getElementById('custPerWrap').hidden = !custom;

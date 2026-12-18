@@ -276,3 +276,17 @@ body.demo .mini-bar { top: calc(36px + env(safe-area-inset-top)); }
 .swipe[data-dir=call] .sb-msg, .swipe[data-dir=msg] .sb-call { visibility: hidden; }
 .swipe.armed .swipe-bg span { transform: scale(1.15); }
 @media (prefers-reduced-motion: reduce) { .swipe-bg span { transition: none; } }
+
+/* Mesaj kutusu */
+.msg-ed { display: flex; flex-direction: column; gap: 8px; font-weight: 400; }
+.msg-ed textarea { min-height: 84px; border-radius: 12px; border: 1px solid var(--line2); background: var(--surf); padding: 10px 12px; font-size: 16px; color: var(--txt); width: 100%; resize: vertical; line-height: 1.45; }
+.msg-ed textarea:focus { outline: 2px solid var(--acc-l); border-color: transparent; }
+.msg-ed.bad textarea { border: 2px solid var(--late); }
+.chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--line2); background: transparent; color: var(--txt); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.msg-err { background: var(--late-bg); border: 1px solid var(--late-line); border-radius: 12px; padding: 10px 12px; color: var(--late); font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+.msg-err[hidden] { display: none; }
+.msg-err .btn { min-height: 40px; }
+.msg-prev { background: var(--surf2); border-radius: 12px; padding: 10px 12px; }
+.msg-prev .lbl { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.msg-prev .txt { font-size: 14px; line-height: 1.5; color: var(--txt); white-space: pre-line; }
