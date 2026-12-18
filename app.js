@@ -143,12 +143,13 @@ const I = {
   pencil: sv('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', 21),
   nav: sv('<path d="m3 11 19-9-9 19-2-8z"/>', 16),
   note: sv('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>', 18),
+  down: sv('<path d="m6 9 6 6 6-6"/>', 16),
+  up: sv('<path d="m18 15-6-6-6 6"/>', 16),
   warn: sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', 18)
 };
 
 /* ================= Ekranlar ================= */
-const ui = { tab: (() => { try { return localStorage.getItem('aritma-tab') || '30'; } catch { return '30'; } })(), q: '' };
-if (!['late', '7', '30', 'all'].includes(ui.tab)) ui.tab = '30';
+const ui = { q: '', showLater: (() => { try { return localStorage.getItem('aritma-later') === '1'; } catch { return false; } })() };
 const $app = document.getElementById('app');
 
 function backupBanner() {
@@ -160,54 +161,67 @@ function backupBanner() {
   return `<div class="banner">${I.warn}<span>${txt}</span><a href="#settings">Yedek al</a></div>`;
 }
 
-function filtered() {
-  const q = norm(ui.q);
-  let list = C.slice();
-  if (q) {
-    list = list.filter(c => norm([c.name, c.phone, digits(c.phone), c.address, c.device].join(' ')).includes(q));
-  } else {
-    list = list.filter(c => {
-      const { k, diff } = statusOf(c);
-      if (ui.tab === 'late') return k === 'late';
-      if (ui.tab === '7') return diff <= 7;
-      if (ui.tab === '30') return diff <= 30;
-      return true;
-    });
-  }
+function sortByDue(list) {
   return list.sort((a, b) => (a.nextDue || '9999').localeCompare(b.nextDue || '9999') || a.name.localeCompare(b.name, 'tr'));
 }
+
+function feedBadge(c) {
+  const { k, diff } = statusOf(c);
+  if (k === 'none') return '<span class="badge b-none">Tarih yok</span>';
+  let t;
+  if (diff < 0) t = `${-diff} gün gecikti`;
+  else if (diff === 0) t = 'Bugün';
+  else if (diff === 1) t = 'Yarın';
+  else if (diff <= 7) t = `${weekday(c.nextDue)} · ${diff} gün`;
+  else if (diff <= 30) t = `${diff} gün`;
+  else t = fmt(c.nextDue);
+  return `<span class="badge b-${k}">${t}</span>`;
+}
+
+function fcard(c) {
+  const sub = [c.address, c.device].filter(Boolean).map(esc).join(' · ');
+  return `<article class="fcard ${statusOf(c).k === 'late' ? 'is-late' : ''}">
+    <a class="fmain" href="#c/${c.id}">
+      <div class="grow">
+        <div class="fname">${esc(c.name)}</div>
+        ${sub ? `<div class="muted sm ell">${sub}</div>` : ''}
+      </div>
+      ${feedBadge(c)}
+    </a>
+    ${c.phone ? `<a class="call-sq" href="${esc(telHref(c))}" aria-label="Ara: ${esc(c.name)}">${I.phone}</a>` : ''}
+  </article>`;
+}
+
+const GROUPS = [
+  { k: 'late', label: 'Gecikmiş', test: d => d < 0 },
+  { k: 'week', label: 'Bu hafta', test: d => d >= 0 && d <= 7 },
+  { k: 'month', label: 'Bu ay', test: d => d > 7 && d <= 30 },
+  { k: 'later', label: 'Daha sonra', test: d => d > 30 }
+];
 
 function listHTML() {
   if (!C.length) {
     return `<div class="empty"><div>Henüz müşteri yok.</div><a class="btn primary" href="#new">${I.plus}Müşteri ekle</a><a class="link" href="#settings">Yedekten geri yükle</a></div>`;
   }
-  const list = filtered();
-  if (!list.length) return `<div class="empty">${ui.q ? 'Aramaya uyan müşteri yok.' : 'Bu listede müşteri yok.'}</div>`;
-  return list.map(c => {
-    const ls = servicesOf(c.id)[0];
-    const sub = [c.device, ls ? 'Son bakım ' + fmtShort(ls.date) : 'Bakım kaydı yok'].filter(Boolean).map(esc).join(' · ');
-    return `<article class="card">
-      <a class="card-main" href="#c/${c.id}">
-        <div class="grow">
-          <div class="name">${esc(c.name)}</div>
-          ${c.address ? `<div class="muted sm">${esc(c.address)}</div>` : ''}
-          <div class="muted sm mt6">${sub}</div>
-        </div>
-        ${badge(c)}
-      </a>
-      ${c.phone ? `<div class="row gap8">
-        <a class="btn soft" href="${esc(telHref(c))}">${I.phone}Ara</a>
-        <a class="btn soft" href="${esc(smsHref(c))}">${I.msg}Mesaj</a>
-      </div>` : ''}
-    </article>`;
+  const q = norm(ui.q);
+  if (q) {
+    const found = sortByDue(C.filter(c => norm([c.name, c.phone, digits(c.phone), c.address, c.device].join(' ')).includes(q)));
+    return found.length ? found.map(fcard).join('') : '<div class="empty">Aramaya uyan müşteri yok.</div>';
+  }
+  const sorted = sortByDue(C.slice());
+  return GROUPS.map(g => {
+    const items = sorted.filter(c => g.test(statusOf(c).diff));
+    if (!items.length) return '';
+    const head = `<div class="ghead g-${g.k}"><span class="dot"></span><span class="glabel">${g.label}</span><span class="muted">${items.length}</span></div>`;
+    if (g.k === 'later' && !ui.showLater) {
+      return head + `<button class="more-btn" data-act="later">${items.length} müşteriyi göster ${I.down}</button>`;
+    }
+    return head + items.map(fcard).join('') +
+      (g.k === 'later' ? `<button class="more-btn" data-act="later">Gizle ${I.up}</button>` : '');
   }).join('');
 }
 
 function viewList() {
-  const counts = { late: 0, '7': 0, '30': 0, all: C.length };
-  C.forEach(c => { const { diff } = statusOf(c); if (diff < 0) counts.late++; if (diff <= 7) counts['7']++; if (diff <= 30) counts['30']++; });
-  const tabs = [['late', 'Gecikmiş'], ['7', '7 gün'], ['30', '30 gün'], ['all', 'Tümü']]
-    .map(([k, l]) => `<button class="tab ${ui.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l} <b>${counts[k]}</b></button>`).join('');
   return `<header class="top">
     <div class="row between">
       <div><div class="muted sm">${fmtLong(today())}</div><h1>Bakımlar</h1></div>
@@ -217,7 +231,6 @@ function viewList() {
       </div>
     </div>
     <label class="search">${I.search}<input id="q" type="search" placeholder="Müşteri, adres veya telefon ara" value="${esc(ui.q)}" autocomplete="off" aria-label="Ara"></label>
-    <div class="tabs">${tabs}</div>
   </header>
   ${backupBanner()}
   <main class="list" id="list">${listHTML()}</main>`;
@@ -783,10 +796,9 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const a = el.dataset.act;
-  if (a === 'tab') {
-    ui.tab = el.dataset.k;
-    try { localStorage.setItem('aritma-tab', ui.tab); } catch { /* yok */ }
-    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b === el));
+  if (a === 'later') {
+    ui.showLater = !ui.showLater;
+    try { localStorage.setItem('aritma-later', ui.showLater ? '1' : '0'); } catch { /* yok */ }
     document.getElementById('list').innerHTML = listHTML();
   } else if (a === 'delCustomer') deleteCustomer(el.dataset.id).catch(fail);
   else if (a === 'delService') deleteService(el.dataset.id, el.dataset.cid).catch(fail);

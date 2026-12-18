@@ -233,3 +233,20 @@ form:has(.footer-bar) { padding-bottom: calc(84px + env(safe-area-inset-bottom))
 .strong16 { font-weight: 600; font-size: 16px; }
 .strong15 { font-weight: 600; font-size: 15px; }
 .card.note-card { flex-direction: row; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.45; }
+
+/* Yaklaşan bakımlar akışı */
+.list { gap: 8px; }
+.ghead { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; font-size: 13px; }
+.ghead:first-child { margin-top: 2px; }
+.ghead .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--muted); }
+.ghead .glabel { font-weight: 700; color: var(--label); }
+.g-late .dot { background: var(--late); } .g-late .glabel { color: var(--late); }
+.g-week .dot { background: var(--week); } .g-week .glabel { color: var(--week); }
+.g-month .dot { background: var(--month); } .g-month .glabel { color: var(--month); }
+.fcard { display: flex; align-items: center; gap: 8px; background: var(--surf); border: 1px solid var(--line); border-radius: 14px; padding: 6px 6px 6px 12px; }
+.fcard.is-late { border-color: var(--late-line); }
+.fmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; }
+.fname { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-sq { width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: var(--soft); color: var(--acc-l); display: flex; align-items: center; justify-content: center; }
+.more-btn { min-height: 48px; border-radius: 14px; border: 1px dashed var(--line2); background: transparent; color: var(--label); font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
