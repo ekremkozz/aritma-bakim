@@ -169,3 +169,11 @@ form { display: flex; flex-direction: column; gap: 14px; }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+
+.date-field { position: relative; display: flex; }
+.date-field .dtext { padding-right: 52px; }
+.date-btn {
+  position: absolute; right: 0; top: 0; width: 48px; height: 100%; border: 0; background: transparent;
+  color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.date-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }

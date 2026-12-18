@@ -68,9 +68,25 @@ function addMonths(s, n) {
 const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-const fmt = s => { if (!s) return '—'; const d = parse(s); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
-const fmtShort = s => { const d = parse(s); return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`; };
-const fmtMonth = s => { if (!s) return '—'; const d = parse(s); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
+const fmt = s => { if (!s) return '—'; const d = parse(s); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; };
+const fmtShort = s => { const d = parse(s); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`; };
+// GG.AA.YYYY <-> YYYY-AA-GG
+const toTR = s => (s ? fmt(s) : '');
+function fromTR(v) {
+  const m = String(v || '').trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (!m) return null;
+  const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return iso(dt);
+}
+function dateField(name, isoVal, required) {
+  return `<div class="date-field">
+    <input name="${name}" class="dtext" inputmode="numeric" placeholder="GG.AA.YYYY" maxlength="10" value="${esc(toTR(isoVal))}" autocomplete="off"${required ? ' required' : ''}>
+    <button type="button" class="date-btn" data-act="pick" aria-label="Takvimden seç">${I.cal}</button>
+    <input type="date" class="date-native" tabindex="-1" aria-hidden="true" value="${esc(isoVal || '')}">
+  </div>`;
+}
 const fmtLong = s => { const d = parse(s); return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -123,6 +139,7 @@ const I = {
   msg: sv('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>', 18),
   wa: sv('<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5"/>', 18),
   pin: sv('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>', 20),
+  cal: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 20),
   warn: sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', 18)
 };
 
@@ -247,7 +264,7 @@ function viewDetail(id) {
       </div><div class="sep"></div>` : ''}
       <div class="info-grid">
         <div><span class="muted">Cihaz</span><b>${esc(c.device || '—')}</b></div>
-        <div><span class="muted">Kurulum</span><b>${fmtMonth(c.installDate)}</b></div>
+        <div><span class="muted">Kurulum</span><b>${fmt(c.installDate)}</b></div>
         <div><span class="muted">Bakım periyodu</span><b>${c.periodMonths || 6} ay</b></div>
         <div><span class="muted">Toplam bakım</span><b>${hist.length}</b></div>
       </div>
@@ -278,7 +295,7 @@ function viewCustomerForm(id) {
   </header>
   <main class="content">
     <form id="cform" data-id="${c ? c.id : ''}" novalidate>
-      <label class="field">Ad soyad / firma <span class="req" aria-hidden="true">*</span>
+      <label class="field"><span>Ad soyad / firma <span class="req" aria-hidden="true">*</span></span>
         <input name="name" required value="${esc(v.name)}" autocomplete="off"></label>
       <label class="field">Telefon
         <input name="phone" type="tel" inputmode="tel" value="${esc(v.phone)}" placeholder="0532 111 22 33" autocomplete="off"></label>
@@ -291,12 +308,12 @@ function viewCustomerForm(id) {
         <datalist id="devices">${DEVICES.map(d => `<option value="${esc(d)}"></option>`).join('')}</datalist></label>
       <div class="two">
         <label class="field">Kurulum tarihi
-          <input name="installDate" type="date" value="${esc(v.installDate)}"></label>
+          ${dateField('installDate', v.installDate)}</label>
         <label class="field">Bakım periyodu
           <select name="periodMonths">${periods.map(p => `<option value="${p}" ${Number(v.periodMonths) === p ? 'selected' : ''}>${p} ay</option>`).join('')}</select></label>
       </div>
       <label class="field">Sonraki bakım tarihi
-        <input name="nextDue" type="date" value="${esc(v.nextDue)}"></label>
+        ${dateField('nextDue', v.nextDue)}</label>
       <label class="field">Notlar
         <textarea name="notes" rows="3">${esc(v.notes)}</textarea></label>
       ${c ? `<button type="button" class="btn danger" data-act="delCustomer" data-id="${c.id}">Müşteriyi sil</button>` : ''}
@@ -321,7 +338,7 @@ function viewServiceForm(cid, sid) {
   <main class="content">
     <form id="sform" data-cid="${c.id}" data-sid="${s ? s.id : ''}" novalidate>
       <div class="two">
-        <label class="field">Tarih <input name="date" type="date" required value="${esc(v.date)}"></label>
+        <label class="field">Tarih ${dateField('date', v.date, true)}</label>
         <label class="field">Ücret (₺) <input name="price" inputmode="decimal" value="${esc(v.price)}" placeholder="0" autocomplete="off"></label>
       </div>
       <div class="field">Yapılan işler
@@ -347,7 +364,7 @@ function viewServiceForm(cid, sid) {
 
 function viewSettings() {
   const last = META.lastBackup ? new Date(META.lastBackup) : null;
-  const lastTxt = last ? `${last.getDate()} ${MONTHS[last.getMonth()]} ${last.getFullYear()} ${pad(last.getHours())}:${pad(last.getMinutes())}` : 'Hiç alınmadı';
+  const lastTxt = last ? `${fmt(iso(last))} ${pad(last.getHours())}:${pad(last.getMinutes())}` : 'Hiç alınmadı';
   return `<header class="top compact">
     <a class="icon-btn ghost back" href="#" aria-label="Geri">${I.back}</a>
     <div class="title">Ayarlar ve yedek</div>
@@ -428,7 +445,7 @@ function updateNext() {
   const f = document.getElementById('sform');
   const out = document.getElementById('nextInfo');
   if (!f || !out) return;
-  const date = f.elements.date.value;
+  const date = fromTR(f.elements.date.value);
   const per = Number((f.querySelector('input[name="period"]:checked') || {}).value || 6);
   out.innerHTML = date ? `Hatırlatma tarihi: <b style="color:var(--txt)">${fmt(addMonths(date, per))}</b>` : '';
 }
@@ -512,6 +529,12 @@ async function saveCustomer(f) {
   const fd = new FormData(f);
   const name = String(fd.get('name') || '').trim();
   if (!name) { toast('Ad soyad gerekli'); f.elements.name.focus(); return; }
+  const dates = {};
+  for (const [k, label] of [['installDate', 'Kurulum tarihi'], ['nextDue', 'Sonraki bakım tarihi']]) {
+    const raw = String(fd.get(k) || '').trim();
+    dates[k] = raw ? fromTR(raw) : '';
+    if (dates[k] === null) { toast(`${label} GG.AA.YYYY olmalı`); f.elements[k].focus(); return; }
+  }
   const id = f.dataset.id || uid();
   const old = C.find(c => c.id === id) || { createdAt: new Date().toISOString() };
   const c = {
@@ -520,9 +543,9 @@ async function saveCustomer(f) {
     address: String(fd.get('address') || '').trim(),
     addrNote: String(fd.get('addrNote') || '').trim(),
     device: String(fd.get('device') || '').trim(),
-    installDate: fd.get('installDate') || '',
+    installDate: dates.installDate,
     periodMonths: Number(fd.get('periodMonths')) || 6,
-    nextDue: fd.get('nextDue') || '',
+    nextDue: dates.nextDue,
     notes: String(fd.get('notes') || '').trim(),
     updatedAt: new Date().toISOString()
   };
@@ -534,8 +557,8 @@ async function saveCustomer(f) {
 
 async function saveService(f) {
   const fd = new FormData(f);
-  const date = fd.get('date');
-  if (!date) { toast('Tarih gerekli'); return; }
+  const date = fromTR(fd.get('date'));
+  if (!date) { toast('Tarih GG.AA.YYYY olmalı'); f.elements.date.focus(); return; }
   const cid = f.dataset.cid;
   const sid = f.dataset.sid || uid();
   const jobs = fd.getAll('jobs').map(String);
@@ -639,6 +662,12 @@ document.addEventListener('click', e => {
   } else if (a === 'delCustomer') deleteCustomer(el.dataset.id).catch(fail);
   else if (a === 'delService') deleteService(el.dataset.id, el.dataset.cid).catch(fail);
   else if (a === 'export') exportBackup().catch(fail);
+  else if (a === 'pick') {
+    const nat = el.parentElement.querySelector('.date-native');
+    const iv = fromTR(el.parentElement.querySelector('.dtext').value);
+    if (iv) nat.value = iv;
+    try { nat.showPicker(); } catch { nat.focus(); nat.click(); }
+  }
   else if (a === 'notifOn') enableNotif().catch(fail);
   else if (a === 'notifOff') disableNotif().catch(fail);
   else if (a === 'notifTest') testNotif().catch(fail);
@@ -660,11 +689,21 @@ document.addEventListener('input', e => {
     ui.q = e.target.value;
     document.getElementById('list').innerHTML = listHTML();
   }
+  if (e.target.classList.contains('dtext') && e.inputType && !e.inputType.startsWith('delete')) {
+    const dg = e.target.value.replace(/\D/g, '').slice(0, 8);
+    e.target.value = dg.length > 4 ? `${dg.slice(0, 2)}.${dg.slice(2, 4)}.${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}.${dg.slice(2)}` : dg;
+  }
   if (e.target.closest('#sform')) updateNext();
 });
 
 document.addEventListener('change', e => {
-  if (e.target.id === 'importFile') { importBackup(e.target.files[0]).catch(fail); e.target.value = ''; }
+  if (e.target.id === 'importFile') { importBackup(e.target.files[0]).catch(fail); e.target.value = ''; return; }
+  if (e.target.classList.contains('date-native')) {
+    const txt = e.target.parentElement.querySelector('.dtext');
+    txt.value = toTR(e.target.value);
+    txt.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
   else if (e.target.closest('#sform')) updateNext();
 });
 
