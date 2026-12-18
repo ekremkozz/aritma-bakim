@@ -288,7 +288,9 @@ function viewCustomerForm(id) {
   const c = id ? C.find(x => x.id === id) : null;
   if (id && !c) return viewMissing();
   const v = c || { periodMonths: 6, nextDue: addMonths(today(), 6) };
-  const periods = [...new Set([3, 4, 6, 12, Number(v.periodMonths) || 6])].sort((a, b) => a - b);
+  const periods = [3, 4, 6, 12];
+  const curPer = Number(v.periodMonths) || 6;
+  const perCustom = !periods.includes(curPer);
   return `<header class="top compact">
     <a class="icon-btn ghost back" href="${c ? '#c/' + c.id : '#'}" aria-label="Geri">${I.back}</a>
     <div class="title">${c ? 'Müşteriyi düzenle' : 'Yeni müşteri'}</div>
@@ -310,7 +312,11 @@ function viewCustomerForm(id) {
         <label class="field">Kurulum tarihi
           ${dateField('installDate', v.installDate)}</label>
         <label class="field">Bakım periyodu
-          <select name="periodMonths">${periods.map(p => `<option value="${p}" ${Number(v.periodMonths) === p ? 'selected' : ''}>${p} ay</option>`).join('')}</select></label>
+          <select name="periodMonths">${periods.map(p => `<option value="${p}" ${curPer === p ? 'selected' : ''}>${p} ay</option>`).join('')}<option value="custom" ${perCustom ? 'selected' : ''}>Diğer…</option></select></label>
+      </div>
+      <div class="field custom-period" id="custPerWrap" ${perCustom ? '' : 'hidden'}>
+        <input name="customPeriodMonths" inputmode="numeric" maxlength="2" value="${perCustom ? curPer : ''}" placeholder="örn. 8" autocomplete="off" aria-label="Bakım periyodu, ay">
+        <span>ayda bir bakım</span>
       </div>
       <label class="field">Sonraki bakım tarihi
         ${dateField('nextDue', v.nextDue)}</label>
@@ -446,13 +452,21 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+function readCustPeriod(f) {
+  const sel = f.elements.periodMonths.value;
+  if (sel !== 'custom') return Number(sel) || 6;
+  const n = Number(String(f.elements.customPeriodMonths.value).replace(/\D/g, ''));
+  return n >= 1 && n <= 60 ? n : null;
+}
+
 // Yeni müşteri: sonraki bakım = kurulum tarihi + periyot.
 // Kurulum eskiyse ve bu tarih geçmişte kalıyorsa bugünden sonraki ilk bakım dönemine ilerletilir.
 function autoNext(f) {
   if (!f || f.id !== 'cform' || f.dataset.id) return;
   const nd = f.elements.nextDue;
   if (nd.dataset.manual) return;
-  const n = Number(f.elements.periodMonths.value) || 6;
+  const n = readCustPeriod(f);
+  if (!n) return;
   const base = fromTR(f.elements.installDate.value) || today();
   let k = 1, v = addMonths(base, n);
   while (v < today() && k < 600) { k++; v = addMonths(base, n * k); }
@@ -565,6 +579,8 @@ async function saveCustomer(f) {
     dates[k] = raw ? fromTR(raw) : '';
     if (dates[k] === null) { toast(`${label} GG.AA.YYYY olmalı`); f.elements[k].focus(); return; }
   }
+  const periodMonths = readCustPeriod(f);
+  if (!periodMonths) { toast('Bakım periyodu 1 ile 60 ay arasında olmalı'); f.elements.customPeriodMonths.focus(); return; }
   const id = f.dataset.id || uid();
   const old = C.find(c => c.id === id) || { createdAt: new Date().toISOString() };
   const c = {
@@ -574,7 +590,7 @@ async function saveCustomer(f) {
     addrNote: String(fd.get('addrNote') || '').trim(),
     device: String(fd.get('device') || '').trim(),
     installDate: dates.installDate,
-    periodMonths: Number(fd.get('periodMonths')) || 6,
+    periodMonths,
     nextDue: dates.nextDue,
     notes: String(fd.get('notes') || '').trim(),
     updatedAt: new Date().toISOString()
@@ -726,11 +742,16 @@ document.addEventListener('input', e => {
   }
   if (e.target.closest('#sform')) updateNext();
   if (e.target.name === 'nextDue' && e.target.closest('#cform')) e.target.dataset.manual = '1';
-  if (e.target.name === 'installDate' && e.target.closest('#cform')) autoNext(e.target.form);
+  if ((e.target.name === 'installDate' || e.target.name === 'customPeriodMonths') && e.target.closest('#cform')) autoNext(e.target.form);
 });
 
 document.addEventListener('change', e => {
-  if (e.target.name === 'periodMonths') autoNext(e.target.form);
+  if (e.target.name === 'periodMonths') {
+    const custom = e.target.value === 'custom';
+    document.getElementById('custPerWrap').hidden = !custom;
+    if (custom) e.target.form.elements.customPeriodMonths.focus();
+    autoNext(e.target.form);
+  }
   if (e.target.id === 'importFile') { importBackup(e.target.files[0]).catch(fail); e.target.value = ''; return; }
   if (e.target.classList.contains('date-native')) {
     const txt = e.target.parentElement.querySelector('.dtext');

@@ -181,6 +181,6 @@ form:has(.footer-bar) { padding-bottom: calc(84px + env(safe-area-inset-bottom))
 }
 .date-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 
-.custom-period { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 400; color: var(--txt); }
+.custom-period { display: flex; flex-direction: row; align-items: center; gap: 10px; font-size: 15px; font-weight: 400; color: var(--txt); }
 .custom-period[hidden] { display: none; }
-.field .custom-period input { width: 96px; text-align: center; font-size: 18px; font-weight: 600; }
+.custom-period input, .field .custom-period input { width: 96px; text-align: center; font-size: 18px; font-weight: 600; }
