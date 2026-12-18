@@ -261,3 +261,18 @@ form:has(.footer-bar) { padding-bottom: calc(84px + env(safe-area-inset-bottom))
 body.demo .top { top: calc(36px + env(safe-area-inset-top)); }
 body.demo .top.hero { top: auto; }
 body.demo .mini-bar { top: calc(36px + env(safe-area-inset-top)); }
+
+/* Kaydırma */
+.swipe { position: relative; border-radius: 14px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.swipe > .fcard { position: relative; z-index: 1; touch-action: pan-y; }
+.swipe-bg {
+  position: absolute; inset: 0; border-radius: 14px; display: none; align-items: center; justify-content: space-between;
+  padding: 0 18px; color: #fff; font-weight: 700; font-size: 14px;
+}
+.swipe-bg span { display: flex; align-items: center; gap: 8px; transition: transform .15s; }
+.swipe.dragging .swipe-bg { display: flex; }
+.swipe[data-dir=call] .swipe-bg { background: #0B6E8A; }
+.swipe[data-dir=msg] .swipe-bg { background: #1F6B47; }
+.swipe[data-dir=call] .sb-msg, .swipe[data-dir=msg] .sb-call { visibility: hidden; }
+.swipe.armed .swipe-bg span { transform: scale(1.15); }
+@media (prefers-reduced-motion: reduce) { .swipe-bg span { transition: none; } }

@@ -113,7 +113,7 @@ function intl(p) {
 }
 const DEFAULT_TEMPLATE = 'Merhaba {ad}, arıtma cihazınızın bakım zamanı geldi ({tarih}). Size uygun bir gün var mı?';
 function reminderText(c) {
-  return (META.template || DEFAULT_TEMPLATE)
+  return ((c.customMsg && c.customMsg.trim()) || META.template || DEFAULT_TEMPLATE)
     .replaceAll('{ad}', c.name)
     .replaceAll('{tarih}', c.nextDue ? fmt(c.nextDue) : '')
     .replaceAll('{periyot}', String(c.periodMonths || ''));
@@ -121,6 +121,16 @@ function reminderText(c) {
 const telHref = c => 'tel:+' + intl(c.phone);
 const smsHref = c => 'sms:+' + intl(c.phone) + '?body=' + encodeURIComponent(reminderText(c));
 const waHref = c => 'https://wa.me/' + intl(c.phone) + '?text=' + encodeURIComponent(reminderText(c));
+const PREFS = [['call', 'Ara'], ['sms', 'SMS'], ['wa', 'WhatsApp']];
+const prefOf = c => (['call', 'sms', 'wa'].includes(c.contactPref) ? c.contactPref : 'call');
+// Mesaj kanalı: WhatsApp tercih edildiyse WhatsApp, değilse SMS
+const msgHref = c => (prefOf(c) === 'wa' ? waHref(c) : smsHref(c));
+function quickAct(c) {
+  const p = prefOf(c);
+  if (p === 'sms') return { href: smsHref(c), icon: I.msg, label: 'SMS gönder' };
+  if (p === 'wa') return { href: waHref(c), icon: I.wa, label: 'WhatsApp' };
+  return { href: telHref(c), icon: I.phone, label: 'Ara' };
+}
 const mapHref = c => 'geo:0,0?q=' + encodeURIComponent(c.address);
 
 const JOBS = ['Sediment filtre', 'Granül karbon filtre', 'Blok karbon filtre', 'Membran', 'Post karbon filtre', 'Mineral filtre', 'Tank / basınç kontrolü', 'Musluk / conta'];
@@ -191,16 +201,22 @@ function feedBadge(c) {
 
 function fcard(c) {
   const sub = [c.address, c.device].filter(Boolean).map(esc).join(' · ');
-  return `<article class="fcard ${statusOf(c).k === 'late' ? 'is-late' : ''}">
-    <a class="fmain" href="#c/${c.id}">
+  const card = `<article class="fcard ${statusOf(c).k === 'late' ? 'is-late' : ''}">
+    <a class="fmain" href="#c/${c.id}" draggable="false">
       <div class="grow">
         <div class="fname">${esc(c.name)}</div>
         ${sub ? `<div class="muted sm ell">${sub}</div>` : ''}
       </div>
       ${feedBadge(c)}
     </a>
-    ${c.phone ? `<a class="call-sq" href="${esc(telHref(c))}" aria-label="Ara: ${esc(c.name)}">${I.phone}</a>` : ''}
+    ${c.phone ? (q => `<a class="call-sq" href="${esc(q.href)}" draggable="false" aria-label="${q.label}: ${esc(c.name)}">${q.icon}</a>`)(quickAct(c)) : ''}
   </article>`;
+  if (!c.phone) return card;
+  const msgKind = prefOf(c) === 'wa' ? 'WhatsApp' : 'SMS';
+  return `<div class="swipe" data-call="${esc(telHref(c))}" data-msg="${esc(msgHref(c))}">
+    <div class="swipe-bg" aria-hidden="true"><span class="sb-call">${I.phone}Ara</span><span class="sb-msg">${msgKind}${prefOf(c) === 'wa' ? I.wa : I.msg}</span></div>
+    ${card}
+  </div>`;
 }
 
 const GROUPS = [
@@ -295,9 +311,9 @@ function viewDetail(id) {
       <a class="icon-btn ghost" href="#c/${c.id}/edit" aria-label="Müşteriyi düzenle">${I.pencil}</a>
     </div>
     ${c.phone ? `<div class="actions3">
-      <a class="main" href="${esc(telHref(c))}">${I.phone}Ara</a>
-      <a href="${esc(smsHref(c))}">${I.msg}SMS</a>
-      <a href="${esc(waHref(c))}" rel="noreferrer">${I.wa}WhatsApp</a>
+      <a class="${prefOf(c) === 'call' ? 'main' : ''}" href="${esc(telHref(c))}">${I.phone}Ara</a>
+      <a class="${prefOf(c) === 'sms' ? 'main' : ''}" href="${esc(smsHref(c))}">${I.msg}SMS</a>
+      <a class="${prefOf(c) === 'wa' ? 'main' : ''}" href="${esc(waHref(c))}" rel="noreferrer">${I.wa}WhatsApp</a>
     </div>` : ''}
   </header>
   <div class="mini-bar" id="miniBar" hidden>
@@ -309,7 +325,7 @@ function viewDetail(id) {
     <section class="status ${st.k === 'late' ? 'late' : st.k === 'week' ? 'week' : ''}">
       <div class="tiles2">${statusTiles}</div>
       <div class="row gap8">
-        ${c.phone ? `<a class="btn outline" href="${esc(smsHref(c))}">Hatırlatma gönder</a>` : ''}
+        ${c.phone ? `<a class="btn outline" href="${esc(msgHref(c))}" rel="noreferrer">Hatırlatma gönder</a>` : ''}
         <a class="btn light" href="#s/${c.id}">Bakımı yap</a>
       </div>
     </section>
@@ -368,6 +384,11 @@ function viewCustomerForm(id) {
         <input name="name" required value="${esc(v.name)}" autocomplete="off"></label>
       <label class="field">Telefon
         <input name="phone" type="tel" inputmode="tel" value="${esc(v.phone)}" placeholder="0532 111 22 33" autocomplete="off"></label>
+      <div class="field">İletişim tercihi
+        <div class="seg">${PREFS.map(([k, l]) => `<label><input type="radio" name="contactPref" value="${k}" ${prefOf(v) === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      </div>
+      <label class="field"><span>Özel hatırlatma mesajı <span class="muted" style="font-weight:400">(boşsa genel mesaj)</span></span>
+        <textarea name="customMsg" rows="3" placeholder="${esc(META.template || DEFAULT_TEMPLATE)}">${esc(v.customMsg)}</textarea></label>
       <label class="field">Adres
         <input name="address" value="${esc(v.address)}" autocomplete="off"></label>
       <label class="field">Adres tarifi
@@ -714,6 +735,8 @@ async function seedDemoData() {
     const id = uid(), nextDue = plus(diff);
     const last = addMonths(nextDue, -period), prev = addMonths(last, -period);
     custs.push({ id, name, phone: '0500 000 00 ' + pad(i + 10), address, addrNote, device, periodMonths: period,
+      contactPref: i === 4 ? 'wa' : i % 3 === 1 ? 'sms' : 'call',
+      customMsg: i === 2 ? 'Hasan abi selam, arıtmanın filtre zamanı geldi ({tarih}). Hangi gün uygun olur?' : '',
       installDate: addMonths(prev, -period), nextDue, notes: i === 0 ? 'Giriş suyu kireçli, sediment filtreyi her bakımda değiştir.' : '', createdAt: now, updatedAt: now });
     servs.push({ id: uid(), customerId: id, date: last, price: String(1300 + i * 50).replace(/\B(?=(\d{3})+$)/, '.'), jobs: jobSets[i % 3],
       tdsIn: String(290 + i * 7), tdsOut: String(18 + i), note: '', period, createdAt: now });
@@ -790,6 +813,8 @@ async function saveCustomer(f) {
     periodMonths,
     nextDue: dates.nextDue,
     notes: String(fd.get('notes') || '').trim(),
+    contactPref: String(fd.get('contactPref') || 'call'),
+    customMsg: String(fd.get('customMsg') || '').trim(),
     updatedAt: new Date().toISOString()
   };
   await write(['customers'], t => t.objectStore('customers').put(c));
@@ -893,6 +918,59 @@ async function importBackup(file) {
   toast(`${custs.length} müşteri geri yüklendi`);
   go('#');
 }
+
+/* ================= Kaydırma: sağa Ara, sola mesaj ================= */
+let sw = null, swipeClickBlock = 0;
+function openHref(href) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.rel = 'noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+document.addEventListener('pointerdown', e => {
+  const card = e.target.closest('.swipe > .fcard');
+  if (!card || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  sw = { card, wrap: card.parentElement, x0: e.clientX, y0: e.clientY, dx: 0, active: false, armed: false, id: e.pointerId };
+});
+document.addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x0, dy = e.clientY - sw.y0;
+  if (!sw.active) {
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      sw.active = true;
+      try { sw.card.setPointerCapture(e.pointerId); } catch { /* yok */ }
+      sw.wrap.classList.add('dragging');
+    } else if (Math.abs(dy) > 12) { sw = null; return; } else return;
+  }
+  sw.dx = dx;
+  sw.card.style.transform = `translateX(${dx}px)`;
+  sw.wrap.dataset.dir = dx > 0 ? 'call' : 'msg';
+  const armed = Math.abs(dx) > sw.card.offsetWidth * 0.45;
+  if (armed !== sw.armed) {
+    sw.armed = armed;
+    sw.wrap.classList.toggle('armed', armed);
+    if (armed && navigator.vibrate) navigator.vibrate(15);
+  }
+});
+function endSwipe(e) {
+  if (!sw || e.pointerId !== sw.id) return;
+  const s = sw; sw = null;
+  if (!s.active) return;
+  swipeClickBlock = Date.now();
+  s.wrap.classList.remove('armed');
+  s.card.style.transition = 'transform .18s ease';
+  s.card.style.transform = '';
+  setTimeout(() => { s.card.style.transition = ''; s.wrap.classList.remove('dragging'); }, 200);
+  if (s.armed && e.type === 'pointerup') openHref(s.dx > 0 ? s.wrap.dataset.call : s.wrap.dataset.msg);
+}
+document.addEventListener('pointerup', endSwipe);
+document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.swipe')) e.preventDefault(); });
+document.addEventListener('pointercancel', endSwipe);
+document.addEventListener('click', e => {
+  if (Date.now() - swipeClickBlock < 400 && e.target.closest('.swipe')) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 /* ================= Olaylar ================= */
 document.addEventListener('click', e => {
