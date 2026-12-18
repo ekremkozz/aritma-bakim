@@ -1,6 +1,6 @@
 // Uygulama dosyalarını telefonda saklar; internetsiz çalışmayı sağlar.
 // Dosyaları güncellediğinde CACHE adındaki sürümü artır (v3, v4…).
-const CACHE = 'aritma-v8';
+const CACHE = 'aritma-v9';
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -140,11 +140,15 @@ const I = {
   wa: sv('<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5"/>', 18),
   pin: sv('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>', 20),
   cal: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 20),
+  pencil: sv('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', 21),
+  nav: sv('<path d="m3 11 19-9-9 19-2-8z"/>', 16),
+  note: sv('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>', 18),
   warn: sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>', 18)
 };
 
 /* ================= Ekranlar ================= */
-const ui = { tab: '30', q: '' };
+const ui = { tab: (() => { try { return localStorage.getItem('aritma-tab') || '30'; } catch { return '30'; } })(), q: '' };
+if (!['late', '7', '30', 'all'].includes(ui.tab)) ui.tab = '30';
 const $app = document.getElementById('app');
 
 function backupBanner() {
@@ -219,24 +223,52 @@ function viewList() {
   <main class="list" id="list">${listHTML()}</main>`;
 }
 
+function relAgo(isoDate) {
+  const d = daysBetween(isoDate, today());
+  if (d < 0) return 'İleri tarih';
+  if (d === 0) return 'Bugün';
+  if (d < 31) return `${d} gün önce`;
+  const m = Math.floor(d / 30.44);
+  if (m < 12) return `${m} ay önce`;
+  const y = Math.floor(m / 12), r = m % 12;
+  return r ? `${y} yıl ${r} ay önce` : `${y} yıl önce`;
+}
+const weekday = s => DAYS[parse(s).getDay()];
+const tile = (label, value, sub, cls = '') => `<div class="tile ${cls}"><div class="t-lbl">${label}</div><div class="t-val">${value}</div>${sub ? `<div class="t-sub">${sub}</div>` : ''}</div>`;
+
 function viewDetail(id) {
   const c = C.find(x => x.id === id);
   if (!c) return viewMissing();
   const st = statusOf(c);
-  let kicker = 'SONRAKİ BAKIM';
-  if (st.k === 'late') kicker = `BAKIM ${-st.diff} GÜN GECİKTİ`;
-  else if (st.diff === 0) kicker = 'BAKIM BUGÜN';
-  else if (st.k !== 'none') kicker = `BAKIMA ${st.diff} GÜN VAR`;
   const hist = servicesOf(c.id);
+  const last = hist[0];
+  const memb = hist.find(s => (s.jobs || []).includes('Membran'));
 
-  return `<header class="top">
-    <div class="row between">
+  let statusTiles;
+  if (st.k === 'none') {
+    statusTiles = `<div class="tile wide"><div class="t-lbl">Sonraki bakım</div><div class="t-val sm">Tarih girilmedi</div></div>`;
+  } else {
+    const left = st.diff < 0 ? tile('Geciken', -st.diff, 'gün', 'big')
+      : st.diff === 0 ? tile('Bakım', 'Bugün', weekday(c.nextDue), 'big')
+      : tile('Bakıma kalan', st.diff, 'gün', 'big');
+    statusTiles = left + tile('Bakım tarihi', fmt(c.nextDue), weekday(c.nextDue), 'date');
+  }
+
+  const lastTiles = [];
+  if (last && last.tdsIn) lastTiles.push(tile('Giriş TDS', esc(last.tdsIn), 'ppm', 'mini'));
+  if (last && last.tdsOut) lastTiles.push(tile('Çıkış TDS', esc(last.tdsOut), 'ppm', 'mini'));
+  if (memb) lastTiles.push(tile('Membran', fmt(memb.date), relAgo(memb.date), 'mini'));
+
+  const tags = s => s.jobs && s.jobs.length ? `<div class="tags">${s.jobs.map(j => `<span class="tag">${esc(j)}</span>`).join('')}</div>` : '';
+
+  return `<header class="top hero" id="hero">
+    <div class="row gap8">
       <a class="icon-btn ghost back" href="#" aria-label="Geri">${I.back}</a>
-      <a class="btn outline" style="flex:none;min-height:36px" href="#c/${c.id}/edit">Düzenle</a>
-    </div>
-    <div>
-      <h1 style="font-size:24px">${esc(c.name)}</h1>
-      ${c.phone ? `<div class="muted" style="margin-top:4px">${esc(c.phone)}</div>` : ''}
+      <div class="grow">
+        <h1 class="cname">${esc(c.name)}</h1>
+        ${c.phone ? `<div class="muted sm phone-copy" data-phone="${esc(c.phone)}" title="Basılı tut: kopyala">${esc(c.phone)}</div>` : ''}
+      </div>
+      <a class="icon-btn ghost" href="#c/${c.id}/edit" aria-label="Müşteriyi düzenle">${I.pencil}</a>
     </div>
     ${c.phone ? `<div class="actions3">
       <a class="main" href="${esc(telHref(c))}">${I.phone}Ara</a>
@@ -244,43 +276,54 @@ function viewDetail(id) {
       <a href="${esc(waHref(c))}" rel="noreferrer">${I.wa}WhatsApp</a>
     </div>` : ''}
   </header>
+  <div class="mini-bar" id="miniBar" hidden>
+    <a class="icon-btn ghost" href="#" aria-label="Geri">${I.back}</a>
+    <div class="grow mini-name">${esc(c.name)}</div>
+    ${c.phone ? `<a class="pill-call" href="${esc(telHref(c))}">${I.phone}Ara</a>` : ''}
+  </div>
   <main class="content">
     <section class="status ${st.k === 'late' ? 'late' : st.k === 'week' ? 'week' : ''}">
-      <div>
-        <div class="kicker">${kicker}</div>
-        <div class="big">${c.nextDue ? fmt(c.nextDue) : 'Tarih girilmedi'} · ${c.periodMonths || 6} aylık periyot</div>
-      </div>
+      <div class="tiles2">${statusTiles}</div>
       <div class="row gap8">
         ${c.phone ? `<a class="btn outline" href="${esc(smsHref(c))}">Hatırlatma gönder</a>` : ''}
         <a class="btn light" href="#s/${c.id}">Bakımı yap</a>
       </div>
     </section>
 
-    <section class="card">
-      ${c.address || c.addrNote ? `<div class="row gap8" style="align-items:flex-start">
-        <span class="muted">${I.pin}</span>
-        <div class="grow">${esc(c.address)}${c.addrNote ? `<div class="muted sm">${esc(c.addrNote)}</div>` : ''}</div>
-        ${c.address ? `<a class="link" href="${esc(mapHref(c))}">Harita</a>` : ''}
-      </div><div class="sep"></div>` : ''}
-      <div class="info-grid">
-        <div><span class="muted">Cihaz</span><b>${esc(c.device || '—')}</b></div>
-        <div><span class="muted">Kurulum</span><b>${fmt(c.installDate)}</b></div>
-        <div><span class="muted">Bakım periyodu</span><b>${c.periodMonths || 6} ay</b></div>
-        <div><span class="muted">Toplam bakım</span><b>${hist.length}</b></div>
+    ${c.address || c.addrNote ? `<section class="card addr">
+      <span class="muted">${I.pin}</span>
+      <div class="grow">
+        ${c.address ? `<div class="addr-main">${esc(c.address)}</div>` : ''}
+        ${c.addrNote ? `<div class="muted sm">${esc(c.addrNote)}</div>` : ''}
       </div>
-      ${c.notes ? `<div class="sep"></div><div class="sm" style="white-space:pre-line">${esc(c.notes)}</div>` : ''}
-    </section>
+      ${c.address ? `<a class="btn soft map-btn" href="${esc(mapHref(c))}">${I.nav}Harita</a>` : ''}
+    </section>` : ''}
 
-    <h2>Önceki bakımlar</h2>
-    ${hist.length ? hist.map(s => `<a class="card" href="#s/${c.id}/${s.id}">
-      <div class="row between">
-        <div style="font-weight:600">${fmt(s.date)}</div>
-        <div style="font-weight:600">${s.price ? '₺' + esc(s.price) : ''}</div>
-      </div>
-      ${s.jobs && s.jobs.length ? `<div class="tags">${s.jobs.map(j => `<span class="tag">${esc(j)}</span>`).join('')}</div>` : ''}
-      ${s.tdsIn || s.tdsOut ? `<div class="muted sm">TDS giriş ${esc(s.tdsIn || '—')} / çıkış ${esc(s.tdsOut || '—')} ppm</div>` : ''}
-      ${s.note ? `<div class="muted sm" style="white-space:pre-line">${esc(s.note)}</div>` : ''}
-    </a>`).join('') : '<div class="muted sm" style="padding:0 4px">Henüz bakım kaydı yok.</div>'}
+    ${last ? `<a class="card" href="#s/${c.id}/${last.id}">
+      <div class="row between"><span class="muted sm">Son bakım</span><span class="muted sm">${relAgo(last.date)}</span></div>
+      <div class="row between strong16"><span>${fmt(last.date)}</span><span>${last.price ? '₺' + esc(last.price) : ''}</span></div>
+      ${tags(last)}
+      ${lastTiles.length ? `<div class="tiles-n" style="grid-template-columns: repeat(${lastTiles.length}, minmax(0, 1fr))">${lastTiles.join('')}</div>` : ''}
+      ${last.note ? `<div class="muted sm" style="white-space:pre-line">${esc(last.note)}</div>` : ''}
+    </a>` : '<div class="card muted sm">Henüz bakım kaydı yok. İlk bakımı “Bakımı yap” ile ekle.</div>'}
+
+    <div class="tiles3">
+      ${tile('Cihaz', esc(c.device || '—'), '', 'info')}
+      ${tile('Kurulum', fmt(c.installDate), '', 'info')}
+      ${tile('Periyot', `${c.periodMonths || 6} ayda bir`, '', 'info')}
+    </div>
+
+    ${c.notes ? `<section class="card note-card"><span class="muted">${I.note}</span><div class="grow" style="white-space:pre-line">${esc(c.notes)}</div></section>` : ''}
+
+    ${hist.length > 1 ? `<h2>Önceki bakımlar</h2>
+    ${hist.slice(1).map(s => {
+      const line = [s.tdsIn || s.tdsOut ? `TDS ${esc(s.tdsIn || '—')} → ${esc(s.tdsOut || '—')} ppm` : '', s.note ? esc(s.note) : ''].filter(Boolean).join(' · ');
+      return `<a class="card" href="#s/${c.id}/${s.id}">
+        <div class="row between strong15"><span>${fmt(s.date)}</span><span>${s.price ? '₺' + esc(s.price) : ''}</span></div>
+        ${tags(s)}
+        ${line ? `<div class="muted sm" style="white-space:pre-line">${line}</div>` : ''}
+      </a>`;
+    }).join('')}` : ''}
   </main>`;
 }
 
@@ -443,6 +486,19 @@ function go(hash) {
   else location.hash = hash;
 }
 window.addEventListener('hashchange', render);
+window.addEventListener('scroll', () => {
+  const bar = document.getElementById('miniBar'), hero = document.getElementById('hero');
+  if (bar && hero) bar.hidden = window.scrollY < hero.offsetHeight - 8;
+}, { passive: true });
+document.addEventListener('contextmenu', e => {
+  const el = e.target.closest('.phone-copy');
+  if (!el) return;
+  e.preventDefault();
+  const num = el.dataset.phone;
+  (navigator.clipboard ? navigator.clipboard.writeText(num) : Promise.reject())
+    .then(() => toast('Numara kopyalandı'))
+    .catch(() => toast('Kopyalanamadı'));
+});
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -566,6 +622,31 @@ async function showNotif() {
   el.innerHTML = active
     ? '<span class="ok">Bildirimler açık. Günlük kontrol çalışıyor.</span>'
     : '<span class="warn">İzin var ama günlük kontrol çalışmıyor. Uygulamayı Chrome menüsünden “Uygulamayı yükle” ile kurup ana ekrandaki simgeden aç.</span>';
+}
+
+/* ================= Örnek müşteri (bir kez eklenir, silinebilir) ================= */
+async function seedDemo() {
+  const daysAgo = n => iso(new Date(Date.now() - n * 86400000));
+  const cid = uid();
+  const s1 = daysAgo(75), s2 = daysAgo(167), s3 = daysAgo(259);
+  const now = new Date().toISOString();
+  const cust = {
+    id: cid, name: 'Mehmet Demir (örnek)', phone: '0500 000 00 00',
+    address: 'Yıldız Mah. Çınar Sk. No:8 D:3, Merkez', addrNote: 'Mavi kapı, zil: Demir',
+    device: '5 aşamalı RO', installDate: addMonths(today(), -13), periodMonths: 3,
+    nextDue: addMonths(s1, 3), notes: 'Giriş suyu kireçli, bakımda sediment filtreyi mutlaka değiştir.',
+    createdAt: now, updatedAt: now
+  };
+  const servs = [
+    { id: uid(), customerId: cid, date: s1, price: '1.450', jobs: ['Sediment filtre', 'Granül karbon filtre', 'Blok karbon filtre'], tdsIn: '320', tdsOut: '26', note: '', period: 3, createdAt: now },
+    { id: uid(), customerId: cid, date: s2, price: '2.900', jobs: ['Sediment filtre', 'Membran', 'Post karbon filtre'], tdsIn: '340', tdsOut: '18', note: 'Membran değişti, musluk contası yenilendi.', period: 3, createdAt: now },
+    { id: uid(), customerId: cid, date: s3, price: '1.300', jobs: ['Sediment filtre', 'Granül karbon filtre', 'Blok karbon filtre'], tdsIn: '', tdsOut: '', note: 'Hortum bağlantısındaki sızıntı giderildi.', period: 3, createdAt: now }
+  ];
+  await write(['customers', 'services', 'meta'], t => {
+    t.objectStore('customers').put(cust);
+    servs.forEach(x => t.objectStore('services').put(x));
+    t.objectStore('meta').put({ key: 'demoSeeded', value: true });
+  });
 }
 
 /* ================= İşlemler ================= */
@@ -704,6 +785,7 @@ document.addEventListener('click', e => {
   const a = el.dataset.act;
   if (a === 'tab') {
     ui.tab = el.dataset.k;
+    try { localStorage.setItem('aritma-tab', ui.tab); } catch { /* yok */ }
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b === el));
     document.getElementById('list').innerHTML = listHTML();
   } else if (a === 'delCustomer') deleteCustomer(el.dataset.id).catch(fail);
@@ -775,6 +857,7 @@ function fail(err) {
   try {
     db = await openDB();
     await load();
+    if (!META.demoSeeded) { await seedDemo(); await load(); }
     render();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
   } catch (err) {
