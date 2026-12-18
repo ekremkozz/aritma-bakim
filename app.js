@@ -711,9 +711,18 @@ document.addEventListener('input', e => {
     e.target.value = dg.length > 4 ? `${dg.slice(0, 2)}.${dg.slice(2, 4)}.${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}.${dg.slice(2)}` : dg;
   }
   if (e.target.closest('#sform')) updateNext();
+  if (e.target.name === 'nextDue' && e.target.closest('#cform')) e.target.dataset.manual = '1';
 });
 
 document.addEventListener('change', e => {
+  if (e.target.name === 'periodMonths') {
+    const f = e.target.form, nd = f.elements.nextDue;
+    if (!f.dataset.id && !nd.dataset.manual) {
+      const v = addMonths(today(), Number(e.target.value) || 6);
+      nd.value = toTR(v);
+      nd.parentElement.querySelector('.date-native').value = v;
+    }
+  }
   if (e.target.id === 'importFile') { importBackup(e.target.files[0]).catch(fail); e.target.value = ''; return; }
   if (e.target.classList.contains('date-native')) {
     const txt = e.target.parentElement.querySelector('.dtext');
@@ -744,7 +753,16 @@ function fail(err) {
   }
   if ('serviceWorker' in navigator) {
     try {
-      await navigator.serviceWorker.register('sw.js');
+      const hadController = !!navigator.serviceWorker.controller;
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloading) return;
+        if (document.querySelector('form#cform, form#sform')) { toast('Yeni sürüm hazır, uygulamayı yeniden açınca gelir'); return; }
+        reloading = true;
+        location.reload();
+      });
+      const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      reg.update().catch(() => {});
       if (META.notify && Notification.permission === 'granted' && !(await periodicActive())) await registerPeriodic();
     } catch { /* çevrimdışı ilk açılış vb. */ }
   }
