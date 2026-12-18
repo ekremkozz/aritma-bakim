@@ -387,10 +387,11 @@ function viewCustomerForm(id) {
   </header>
   <main class="content">
     <form id="cform" data-id="${c ? c.id : ''}" novalidate>
+      <div class="form-err" id="formErr" hidden></div>
       ${pre ? `<div class="okbox">${I.check}Ad ve telefon rehberden alındı</div>` : ''}
       <label class="field"><span>Ad soyad / firma <span class="req" aria-hidden="true">*</span></span>
         <input name="name" required value="${esc(v.name)}" autocomplete="off"></label>
-      <div class="field"><label for="f-phone">Telefon</label>
+      <div class="field"><label for="f-phone">Telefon <span class="req" aria-hidden="true">*</span></label>
         <div class="row gap8">
           <input id="f-phone" name="phone" type="tel" inputmode="tel" value="${esc(v.phone)}" placeholder="0532 111 22 33" autocomplete="off" style="flex:1; min-width:0">
           ${CONTACTS_OK ? `<button type="button" class="btn soft" style="flex:none" data-act="pickPhone">${I.book}Rehberden</button>` : ''}
@@ -403,7 +404,7 @@ function viewCustomerForm(id) {
       <div class="field"><label for="f-customMsg">Özel hatırlatma mesajı <span class="muted" style="font-weight:400">(boşsa genel mesaj)</span></label>
         ${msgEditor('customMsg', v.customMsg, META.template || DEFAULT_TEMPLATE, 3)}
       </div>
-      <label class="field">Adres
+      <label class="field"><span>Adres <span class="req" aria-hidden="true">*</span></span>
         <input name="address" value="${esc(v.address)}" autocomplete="off"></label>
       <label class="field">Adres tarifi
         <input name="addrNote" value="${esc(v.addrNote)}" placeholder="Zil, kat, giriş…" autocomplete="off"></label>
@@ -420,7 +421,7 @@ function viewCustomerForm(id) {
         <input name="customPeriodMonths" inputmode="numeric" maxlength="2" value="${perCustom ? curPer : ''}" placeholder="örn. 8" autocomplete="off" aria-label="Bakım periyodu, ay">
         <span>ayda bir bakım</span>
       </div>
-      <label class="field">Sonraki bakım tarihi
+      <label class="field"><span>Sonraki bakım tarihi <span class="req" aria-hidden="true">*</span></span>
         ${dateField('nextDue', v.nextDue)}</label>
       <label class="field">Notlar
         <textarea name="notes" rows="3">${esc(v.notes)}</textarea></label>
@@ -698,6 +699,43 @@ function updateDup(f) {
   w.innerHTML = dup ? `${I.warn}<span>Bu numara <b>${esc(dup.name)}</b> adlı müşteride kayıtlı.</span><a class="link" href="#c/${dup.id}">Müşteriyi aç</a>` : '';
 }
 
+/* ================= Zorunlu alan kontrolü ================= */
+function phoneValid(p) {
+  const d = intl(p);
+  return d.startsWith('90') ? d.length === 12 : d.length >= 10 && d.length <= 15;
+}
+function fieldBox(el) {
+  return el.closest('.date-field') || (el.name === 'phone' ? el.closest('.row') : null) || el.closest('.custom-period') || el;
+}
+function clearFieldErr(el) {
+  const box = fieldBox(el);
+  box.classList.remove('invalid');
+  el.classList.remove('invalid');
+  const n = box.nextElementSibling;
+  if (n && n.classList.contains('ferr')) n.remove();
+}
+function clearFieldErrs(f) {
+  f.querySelectorAll('.ferr').forEach(e => e.remove());
+  f.querySelectorAll('.invalid').forEach(e => e.classList.remove('invalid'));
+  const fe = f.querySelector('#formErr'); if (fe) fe.hidden = true;
+}
+function showFieldErrs(f, errs) {
+  const seen = new Set();
+  errs.forEach(([el, msg]) => {
+    if (!el || seen.has(el)) return;
+    seen.add(el);
+    const box = fieldBox(el);
+    el.classList.add('invalid');
+    box.classList.add('invalid');
+    box.insertAdjacentHTML('afterend', `<div class="ferr">${I.warn}<span>${msg}</span></div>`);
+  });
+  const fe = f.querySelector('#formErr');
+  if (fe) { fe.hidden = false; fe.innerHTML = `${I.warn}<span>${seen.size} alan eksik ya da hatalı</span>`; }
+  const first = errs[0][0];
+  first.scrollIntoView({ block: 'center' });
+  first.focus({ preventScroll: true });
+}
+
 /* ================= Yönlendirme ================= */
 function render() {
   const h = location.hash.replace(/^#/, '');
@@ -968,16 +1006,25 @@ document.addEventListener('click', e => {
 async function saveCustomer(f) {
   const fd = new FormData(f);
   const name = String(fd.get('name') || '').trim();
-  if (!name) { toast('Ad soyad gerekli'); f.elements.name.focus(); return; }
-  if (!checkMsgEd(f)) return;
+  clearFieldErrs(f);
+  const errs = [];
+  const need = (cond, el, msg) => { if (cond) errs.push([el, msg]); };
+  need(!name, f.elements.name, 'Ad soyad gerekli');
+  const phoneRaw = String(fd.get('phone') || '').trim();
+  need(!phoneRaw, f.elements.phone, 'Telefon gerekli');
+  need(phoneRaw && !phoneValid(phoneRaw), f.elements.phone, 'Numara eksik ya da hatalı. Örnek: 0532 111 22 33');
+  need(!String(fd.get('address') || '').trim(), f.elements.address, 'Adres gerekli');
   const dates = {};
-  for (const [k, label] of [['installDate', 'Kurulum tarihi'], ['nextDue', 'Sonraki bakım tarihi']]) {
+  for (const [k, required] of [['installDate', false], ['nextDue', true]]) {
     const raw = String(fd.get(k) || '').trim();
     dates[k] = raw ? fromTR(raw) : '';
-    if (dates[k] === null) { toast(`${label} GG.AA.YYYY olmalı`); f.elements[k].focus(); return; }
+    need(required && !raw, f.elements[k], 'Sonraki bakım tarihi gerekli');
+    need(dates[k] === null, f.elements[k], 'Tarih eksik ya da hatalı. Örnek: 02.03.2027');
   }
   const periodMonths = readCustPeriod(f);
-  if (!periodMonths) { toast('Bakım periyodu 1 ile 60 ay arasında olmalı'); f.elements.customPeriodMonths.focus(); return; }
+  need(!periodMonths, f.elements.customPeriodMonths, 'Ay sayısı 1 ile 60 arasında olmalı');
+  if (errs.length) { showFieldErrs(f, errs); return; }
+  if (!checkMsgEd(f)) return;
   const id = f.dataset.id || uid();
   const old = C.find(c => c.id === id) || { createdAt: new Date().toISOString() };
   const c = {
@@ -1241,6 +1288,7 @@ document.addEventListener('input', e => {
   }
   if (e.target.closest('#sform')) updateNext();
   if (e.target.name === 'phone' && e.target.closest('#cform')) updateDup(e.target.form);
+  if (e.target.classList && e.target.classList.contains('invalid')) clearFieldErr(e.target);
   if (e.target.closest('.msg-ed') || (e.target.closest('#cform') && ['name', 'nextDue', 'customPeriodMonths'].includes(e.target.name))) updateAllMsgEd();
   if (e.target.name === 'nextDue' && e.target.closest('#cform')) e.target.dataset.manual = '1';
   if ((e.target.name === 'installDate' || e.target.name === 'customPeriodMonths') && e.target.closest('#cform')) autoNext(e.target.form);

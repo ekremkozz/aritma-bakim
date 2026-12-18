@@ -318,3 +318,11 @@ body.demo .mini-bar { top: calc(36px + env(safe-area-inset-top)); }
 /* Kaydırma çubuklarını gizle (kaydırma çalışmaya devam eder) */
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 ::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Zorunlu alan uyarıları */
+.field input.invalid, .field textarea.invalid { border: 2px solid var(--late); }
+.date-field.invalid .dtext { border: 2px solid var(--late); }
+.ferr { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; font-weight: 400; color: var(--late); }
+.ferr svg { width: 16px; height: 16px; margin-top: 1px; }
+.form-err { background: var(--late-bg); border: 1px solid var(--late-line); color: var(--late); border-radius: 12px; padding: 10px 12px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.form-err[hidden] { display: none; }
